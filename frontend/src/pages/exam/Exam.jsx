@@ -201,7 +201,7 @@ export default function Exam() {
       if (preflightVideoRef.current) {
         preflightVideoRef.current.srcObject = stream;
         preflightVideoRef.current.muted = true;
-        await preflightVideoRef.current.play().catch(() => {});
+        await preflightVideoRef.current.play().catch(() => { });
       }
     } catch (err) {
       console.warn("Camera request error:", err);
@@ -226,7 +226,7 @@ export default function Exam() {
         frame++;
         ctx.fillStyle = "#0f172a";
         ctx.fillRect(0, 0, 640, 480);
-        
+
         // Face outline simulation
         ctx.strokeStyle = "#38bdf8";
         ctx.lineWidth = 3;
@@ -254,7 +254,7 @@ export default function Exam() {
       if (preflightVideoRef.current) {
         preflightVideoRef.current.srcObject = stream;
         preflightVideoRef.current.muted = true;
-        preflightVideoRef.current.play().catch(() => {});
+        preflightVideoRef.current.play().catch(() => { });
       }
 
       setMicStatus("active");
@@ -337,7 +337,7 @@ export default function Exam() {
 
     try {
       if (document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
+        document.documentElement.requestFullscreen().catch(() => { });
       }
 
       const canonicalExamId = exam?.id || id;
@@ -442,7 +442,7 @@ export default function Exam() {
             setResult(res);
             setActiveWarning(null);
             if (document.fullscreenElement && document.exitFullscreen) {
-              document.exitFullscreen().catch(() => {});
+              document.exitFullscreen().catch(() => { });
             }
           } catch (err) {
             console.error("Termination error:", err);
@@ -637,7 +637,7 @@ export default function Exam() {
       });
       setResult(res);
       if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       }
     } catch (e) {
       setError(e.message || "Failed to submit exam.");
@@ -1345,17 +1345,17 @@ export default function Exam() {
                 {q.questionType === "multiple_correct"
                   ? "Multiple Choice"
                   : q.questionType === "numerical"
-                  ? "Numerical Response"
-                  : "Single Choice MCQ"}
+                    ? "Numerical Response"
+                    : "Single Choice MCQ"}
               </span>
               <span className={`q-status-badge ${getQuestionState(q, idx)}`}>
                 {getQuestionState(q, idx) === "answered"
                   ? "Answered"
                   : getQuestionState(q, idx) === "marked"
-                  ? "Marked for Review"
-                  : getQuestionState(q, idx) === "answered-marked"
-                  ? "Answered & Marked"
-                  : "Not Answered"}
+                    ? "Marked for Review"
+                    : getQuestionState(q, idx) === "answered-marked"
+                      ? "Answered & Marked"
+                      : "Not Answered"}
               </span>
             </div>
           </div>
@@ -1448,7 +1448,7 @@ export default function Exam() {
                   if (el && cameraStreamRef.current && el.srcObject !== cameraStreamRef.current) {
                     el.srcObject = cameraStreamRef.current;
                     el.muted = true;
-                    el.play().catch(() => {});
+                    el.play().catch(() => { });
                   }
                 }}
                 autoPlay

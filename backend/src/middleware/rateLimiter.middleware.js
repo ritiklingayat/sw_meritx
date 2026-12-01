@@ -24,3 +24,15 @@ export const authRateLimiter = rateLimit({
     message: 'Too many authentication attempts. Please retry in 15 minutes.'
   }
 });
+
+export const aiRateLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 mins
+  max: 35,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: 'TOO_MANY_AI_REQUESTS',
+    message: 'Too many messages sent to Smart MeritX. Please wait a moment and try again.'
+  }
+});

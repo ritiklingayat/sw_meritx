@@ -9,6 +9,7 @@ import financeRoutes from './finance.routes.js';
 import paymentRoutes from './payment.routes.js';
 import proctoringRoutes from './proctoring.routes.js';
 import leaderboardRoutes from './leaderboard.routes.js';
+import aiRoutes from './ai.routes.js';
 import { SupportController } from '../controllers/support.controller.js';
 import { ExamController } from '../controllers/exam.controller.js';
 import { QuestionService } from '../services/question.service.js';
@@ -40,6 +41,7 @@ router.use('/payments', paymentRoutes);
 router.use('/proctoring', proctoringRoutes);
 router.use('/leaderboards', leaderboardRoutes);
 router.use('/leaderboard', leaderboardRoutes);
+router.use('/ai', aiRoutes);
 
 // Public / Common Platform Endpoints
 router.get('/landing-content', SupportController.getLandingContent);

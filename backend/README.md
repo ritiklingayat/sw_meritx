@@ -19,7 +19,9 @@ Production-grade, secure, and maintainable backend for the **LGW MERITX Online E
 
 ---
 
+
 ## 📁 Backend Architecture
+
 
 ```text
 backend/
@@ -71,7 +73,7 @@ backend/
 ├── package.json                    # Dependencies & scripts
 └── README.md                       # Comprehensive setup & deployment guide
 ```
-
+     
 ---
 
 ## 🔑 Demo Accounts
@@ -80,10 +82,10 @@ The database comes pre-seeded with these demo accounts:
 
 | Role | Email | Password | Primary Capabilities |
 |---|---|---|---|
-| **Student** | `student@meritx.demo` | `Student@123` | My Exams, Exam Catalog, Take Exam, Leaderboards, Results, Wallet |
-| **Admin** | `admin@meritx.demo` | `Admin@123` | Exam Management, Questions, Results, Leaderboards, Live Proctoring |
-| **Teacher** | `teacher@meritx.demo` | `Teacher@123` | Assigned Exams, Question Bank Authoring, Paper Builder |
-| **Super Admin** | `superadmin@meritx.demo` | `Super@123` | Master Wallet, Payouts, Financial Reports, Audit Logs |
+| **Student** | `student@meritx.demo`        | `Student@123` | My Exams, Exam Catalog, Take Exam, Leaderboards, Results, Wallet |
+| **Admin** | `admin@meritx.demo`            | `Admin@123`   | Exam Management, Questions, Results, Leaderboards, Live Proctoring |
+| **Teacher** | `teacher@meritx.demo`        | `Teacher@123` | Assigned Exams, Question Bank Authoring, Paper Builder |
+| **Super Admin** | `superadmin@meritx.demo` | `Super@123`   | Master Wallet, Payouts, Financial Reports, Audit Logs |
 
 ---
 

@@ -7,7 +7,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import WhatsAppButton from "./components/WhatsAppButton";
+import SmartMeritX from "./components/SmartMeritX";
 import Home from "./pages/public/Home";
 import Exams from "./pages/public/Exams";
 import ExamDetails from "./pages/public/ExamDetails";
@@ -352,7 +352,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        <WhatsAppButton />
+        <SmartMeritX />
       </AuthProvider>
     </BrowserRouter>
   );

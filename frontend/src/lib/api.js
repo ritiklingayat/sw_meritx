@@ -23,6 +23,16 @@ export const friendlyDate = (date) => {
 // Base URL configuration from Vite environment
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
 
+function buildTargetUrl(path) {
+  let cleanPath = path.startsWith('/') ? path : `/${path}`;
+  if (!cleanPath.startsWith('/api') && !BASE_URL.endsWith('/api')) {
+    cleanPath = `/api${cleanPath}`;
+  } else if (cleanPath.startsWith('/api') && BASE_URL.endsWith('/api')) {
+    cleanPath = cleanPath.substring(4);
+  }
+  return { cleanPath, targetUrl: `${BASE_URL}${cleanPath}` };
+}
+
 /**
  * Execute real HTTP REST requests to the Node.js Express backend.
  * Automatically handles JWT authentication headers, query parameters, and JSON parsing.
@@ -30,16 +40,7 @@ const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/ap
  */
 export async function api(path, { method = 'GET', body, token, headers = {} } = {}) {
   const authToken = token || sessionStorage.getItem('meritx_token') || localStorage.getItem('meritx_token') || '';
-
-  // Clean path formatting
-  let cleanPath = path.startsWith('/') ? path : `/${path}`;
-  if (!cleanPath.startsWith('/api') && !BASE_URL.endsWith('/api')) {
-    cleanPath = `/api${cleanPath}`;
-  } else if (cleanPath.startsWith('/api') && BASE_URL.endsWith('/api')) {
-    cleanPath = cleanPath.substring(4);
-  }
-
-  const targetUrl = `${BASE_URL}${cleanPath}`;
+  const { cleanPath, targetUrl } = buildTargetUrl(path);
   const isFormData = body instanceof FormData;
 
   const reqHeaders = {
@@ -64,18 +65,36 @@ export async function api(path, { method = 'GET', body, token, headers = {} } = 
         localStorage.removeItem('meritx_user');
       }
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.message || 'Unauthenticated. Please log in.');
+      const err = new Error(errData.message || 'Unauthenticated. Please log in.');
+      err.status = 401;
+      err.code = errData.error || 'UNAUTHORIZED';
+      throw err;
     }
 
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       const errorMsg = data.message || data.error || `HTTP ${res.status}: ${res.statusText}`;
-      throw new Error(errorMsg);
+      const err = new Error(errorMsg);
+      err.status = res.status;
+      err.code = data.error;
+      err.devMessage = data.devMessage;
+      err.retryable = data.retryable;
+      throw err;
     }
 
     return data;
   } catch (err) {
+    // Never fake AI assistant answers on network failure
+    if (cleanPath.startsWith('/ai')) {
+      if (err.name === 'TypeError' && err.message.includes('fetch')) {
+        const netErr = new Error('Unable to reach the Smart MeritX backend server. Please check that the server is running and try again.');
+        netErr.code = 'NETWORK_ERROR';
+        netErr.retryable = true;
+        throw netErr;
+      }
+      throw err;
+    }
     // If backend is unreachable (Failed to fetch) and offline fallback is permitted, delegate locally
     const isNetworkError = err.name === 'TypeError' && err.message.includes('fetch');
     if (isNetworkError) {
@@ -83,6 +102,93 @@ export async function api(path, { method = 'GET', body, token, headers = {} } = 
       return localFallbackRouter(path, { method, body, token: authToken });
     }
     throw err;
+  }
+}
+
+/**
+ * Execute a Server-Sent Events (SSE) streaming POST request to the backend.
+ */
+export async function apiStream(path, { method = 'POST', body, token, headers = {}, signal, onEvent } = {}) {
+  const authToken = token || sessionStorage.getItem('meritx_token') || localStorage.getItem('meritx_token') || '';
+  const { targetUrl } = buildTargetUrl(path);
+
+  let res;
+  try {
+    res = await fetch(targetUrl, {
+      method: method.toUpperCase(),
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(authToken && { Authorization: `Bearer ${authToken}` }),
+        ...headers
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    const netErr = new Error('Unable to reach the Smart MeritX backend server. Please check your connection and retry.');
+    netErr.code = 'NETWORK_ERROR';
+    netErr.retryable = true;
+    throw netErr;
+  }
+
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    const err = new Error(errData.message || errData.error || `HTTP ${res.status}: ${res.statusText}`);
+    err.status = res.status;
+    err.code = errData.error;
+    err.devMessage = errData.devMessage;
+    err.retryable = errData.retryable ?? res.status >= 500;
+    throw err;
+  }
+
+  if (!res.body) {
+    throw new Error('Streaming response body unavailable from server.');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const dispatchBlock = (block) => {
+    const lines = block.split('\n');
+    let eventName = 'message';
+    const dataLines = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join('\n');
+    let parsed = rawData;
+    try {
+      parsed = JSON.parse(rawData);
+    } catch {
+      // keep raw string
+    }
+    if (onEvent) onEvent(eventName, parsed);
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+    let boundary = buffer.indexOf('\n\n');
+    while (boundary !== -1) {
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      boundary = buffer.indexOf('\n\n');
+      if (block.trim()) dispatchBlock(block);
+    }
+  }
+
+  if (buffer.trim()) {
+    dispatchBlock(buffer);
   }
 }
 
