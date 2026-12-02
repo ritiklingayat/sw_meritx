@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import crypto from 'crypto';
+import { env } from '../src/config/env.js';
+import { prisma } from '../src/config/prisma.js';
+import { WalletService } from '../src/services/wallet.service.js';
+import { PaymentService } from '../src/services/payment.service.js';
+import { StudentController } from '../src/controllers/student.controller.js';
 
 test('Wallet - Strict Integer Paise Financial Calculations', () => {
   // ₹149.99 = 14999 paise; ₹99.01 = 9901 paise; Sum must be exact 24900 paise (₹249.00)
@@ -86,4 +91,151 @@ test('Wallet - Add Money Range Enforcement (₹1 Minimum to ₹1000 Maximum)', (
   assert.strictEqual(validateDepositAmount(2000).valid, false, '₹2000 deposit exceeding ₹1000 must be rejected');
   assert.strictEqual(validateDepositAmount(50000).valid, false, '₹50000 deposit exceeding ₹1000 must be rejected');
   assert.strictEqual(validateDepositAmount('invalid').valid, false, 'Non-numeric deposit must be rejected');
+});
+
+test('Razorpay - Signature verification rejects forged demo_sig when real secret is configured', async () => {
+  const prevSecret = env.RAZORPAY_KEY_SECRET;
+  env.RAZORPAY_KEY_SECRET = 'live_secret_for_unit_test_12345';
+
+  let caughtErr = null;
+  try {
+    await StudentController.depositVerify(
+      {
+        user: { id: 'student-1' },
+        body: {
+          orderId: 'order_RealRzp123',
+          paymentId: 'pay_RealRzp123',
+          signature: 'demo_sig_verified',
+          amount: 500
+        }
+      },
+      { status() { return this; }, json() { return this; } },
+      (err) => { caughtErr = err; }
+    );
+    assert(caughtErr, 'Forged demo_sig must be rejected when real Razorpay secret is configured');
+    assert.strictEqual(caughtErr.statusCode, 400);
+  } finally {
+    env.RAZORPAY_KEY_SECRET = prevSecret;
+  }
+});
+
+test('Razorpay - depositVerify accepts valid HMAC-SHA256 signature and captures idempotently', async () => {
+  const prevSecret = env.RAZORPAY_KEY_SECRET;
+  const prevFindFirst = prisma.payment.findFirst;
+  const prevFindUnique = prisma.wallet.findUnique;
+
+  env.RAZORPAY_KEY_SECRET = 'live_secret_for_unit_test_12345';
+  const orderId = 'order_RzpValid123';
+  const paymentId = 'pay_RzpValid123';
+  const validSig = crypto
+    .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+
+  prisma.payment.findFirst = async () => ({
+    id: 'pay-row-1',
+    userId: 'student-1',
+    status: 'captured',
+    gatewayOrderId: orderId,
+    gatewayPaymentId: paymentId,
+    amountPaise: BigInt(10000)
+  });
+  prisma.wallet.findUnique = async () => ({
+    id: 'wallet-1',
+    userId: 'student-1',
+    balancePaise: BigInt(25000),
+    lockedPaise: BigInt(0),
+    transactions: [],
+    withdrawals: []
+  });
+
+  let statusCode = 0;
+  let body = null;
+  try {
+    await StudentController.depositVerify(
+      {
+        user: { id: 'student-1' },
+        body: {
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: validSig,
+          amount: 100
+        }
+      },
+      { status(c) { statusCode = c; return this; }, json(b) { body = b; return this; } },
+      (err) => { if (err) throw err; }
+    );
+    assert.strictEqual(statusCode, 200);
+    assert.strictEqual(body.alreadyProcessed, true);
+    assert.strictEqual(body.newBalance, 250);
+    assert.strictEqual(body.wallet.availableBalance, 250);
+  } finally {
+    env.RAZORPAY_KEY_SECRET = prevSecret;
+    prisma.payment.findFirst = prevFindFirst;
+    prisma.wallet.findUnique = prevFindUnique;
+  }
+});
+
+test('Razorpay - depositOrder rejects when Razorpay Orders API returns an error', async () => {
+  const prevKey = env.RAZORPAY_KEY_ID;
+  const prevSecret = env.RAZORPAY_KEY_SECRET;
+  const prevFetch = globalThis.fetch;
+
+  env.RAZORPAY_KEY_ID = 'rzp_live_unit_test';
+  env.RAZORPAY_KEY_SECRET = 'live_secret_for_unit_test_12345';
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 400,
+    json: async () => ({ error: { description: 'Authentication failed' } })
+  });
+
+  try {
+    await assert.rejects(
+      () => WalletService.depositOrder({ userId: 'student-1', amount: 100 }),
+      /Unable to initiate Razorpay order: Authentication failed/
+    );
+  } finally {
+    env.RAZORPAY_KEY_ID = prevKey;
+    env.RAZORPAY_KEY_SECRET = prevSecret;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('Razorpay - Webhook verifies signature and records failed payment', async () => {
+  const prevWebhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
+  const prevUpdateMany = prisma.payment.updateMany;
+
+  env.RAZORPAY_WEBHOOK_SECRET = 'whsec_test_12345';
+  const payload = {
+    event: 'payment.failed',
+    payload: {
+      payment: {
+        entity: {
+          id: 'pay_fail_123',
+          order_id: 'order_fail_123',
+          error_description: 'Payment blocked as website does not match registered website(s)'
+        }
+      }
+    }
+  };
+  const rawBody = Buffer.from(JSON.stringify(payload), 'utf8');
+  const signature = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(rawBody).digest('hex');
+
+  let recorded = null;
+  prisma.payment.updateMany = async (args) => {
+    recorded = args;
+    return { count: 1 };
+  };
+
+  try {
+    const res = await PaymentService.handleWebhook({ rawBody, signature, payload });
+    assert.strictEqual(res.received, true);
+    assert.strictEqual(res.event, 'payment.failed');
+    assert.strictEqual(recorded.where.gatewayOrderId, 'order_fail_123');
+    assert.strictEqual(recorded.data.status, 'failed');
+    assert.strictEqual(recorded.data.gatewayPaymentId, 'pay_fail_123');
+  } finally {
+    env.RAZORPAY_WEBHOOK_SECRET = prevWebhookSecret;
+    prisma.payment.updateMany = prevUpdateMany;
+  }
 });

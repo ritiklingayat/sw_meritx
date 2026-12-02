@@ -111,13 +111,153 @@ export function loadRazorpayScript() {
   });
 }
 
+function isCreditTxType(type) {
+  return type === "deposit" || type === "credit" || type === "refund" || type === "reward";
+}
+
+function isDepositTxType(type) {
+  return type === "deposit" || type === "credit";
+}
+
+async function initiateWalletDeposit({
+  amount,
+  token,
+  user,
+  methodLabel = "Razorpay Payment Gateway",
+  description = "Student Wallet Recharge",
+}) {
+  const orderRes = await api("/me/wallet/deposit/order", {
+    method: "POST",
+    token,
+    body: { amount: Number(amount) },
+  });
+
+  const shouldOpenGateway =
+    orderRes.isGatewayOrder !== false &&
+    orderRes.keyId &&
+    !orderRes.keyId.includes("demo");
+
+  if (shouldOpenGateway) {
+    const sdkReady = await loadRazorpayScript();
+    if (!sdkReady || !window.Razorpay) {
+      throw new Error("Unable to load Razorpay Checkout SDK. Please check your internet connection and retry.");
+    }
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const options = {
+        key: orderRes.keyId,
+        amount: orderRes.amountPaise || Math.round(Number(amount) * 100),
+        currency: "INR",
+        name: "SW MERITX",
+        description,
+        order_id:
+          orderRes.orderId && !orderRes.orderId.startsWith("order_demo_")
+            ? orderRes.orderId
+            : undefined,
+        prefill: {
+          name: user?.name || "Student",
+          email: user?.email || "",
+          contact: user?.phone || "",
+        },
+        theme: { color: "#2563eb" },
+        handler: async function (response) {
+          if (settled) return;
+          settled = true;
+          try {
+            const verifyRes = await api("/me/wallet/deposit/verify", {
+              method: "POST",
+              token,
+              body: {
+                amount: Number(amount),
+                orderId: response.razorpay_order_id || orderRes.orderId,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature,
+                method: methodLabel,
+              },
+            });
+            resolve({ cancelled: false, data: verifyRes });
+          } catch (err) {
+            reject(err);
+          }
+        },
+        modal: {
+          ondismiss: async function () {
+            if (settled) return;
+            settled = true;
+            try {
+              // Reconcile in case UPI payment succeeded just as modal was dismissed
+              if (orderRes.orderId && !orderRes.orderId.startsWith("order_demo_")) {
+                const statusRes = await api(`/me/wallet/deposit/status/${encodeURIComponent(orderRes.orderId)}`, {
+                  method: "GET",
+                  token,
+                });
+                if (statusRes?.status === "captured") {
+                  resolve({ cancelled: false, data: statusRes });
+                  return;
+                }
+              }
+            } catch {
+              // Ignore reconciliation error on user dismiss
+            }
+            resolve({ cancelled: true, data: null });
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on("payment.failed", function (response) {
+        if (settled) return;
+        settled = true;
+        const rawDesc = response.error?.description || "Payment was cancelled or failed.";
+        const reason = response.error?.reason || "";
+        const failedPaymentId = response.error?.metadata?.payment_id || null;
+
+        api("/payments/failure", {
+          method: "POST",
+          body: {
+            orderId: orderRes.orderId,
+            paymentId: failedPaymentId,
+            reason: `${reason ? `${reason}: ` : ""}${rawDesc}`,
+          },
+        }).catch(() => {});
+
+        if (reason === "payment_risk_check_failed" || rawDesc.toLowerCase().includes("registered website")) {
+          reject(
+            new Error(
+              `Razorpay blocked this live payment because ${window.location.origin} does not match the registered website(s) in your Razorpay Dashboard (Account & Settings → Website & App Details).`
+            )
+          );
+          return;
+        }
+        reject(new Error(rawDesc));
+      });
+      rzp.open();
+    });
+  }
+
+  // Demo / unconfigured fallback
+  const verifyRes = await api("/me/wallet/deposit/verify", {
+    method: "POST",
+    token,
+    body: {
+      amount: Number(amount),
+      orderId: orderRes.orderId,
+      paymentId: `pay_demo_${Date.now()}`,
+      signature: "demo_sig_verified",
+      method: methodLabel,
+    },
+  });
+  return { cancelled: false, data: verifyRes };
+}
+
 /* ==========================================================================
    Add Money Modal (Razorpay Gateway & Demo Top-Up Flow)
    ========================================================================== */
 export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 0, initialAmount = 500 }) {
   const { token, user } = useAuth();
   const [amount, setAmount] = useState(() => Math.min(1000, Math.max(1, Number(initialAmount) || 500)));
-  const [method, setMethod] = useState("UPI / Razorpay");
+  const [method, setMethod] = useState("UPI Demo Instant");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(null);
@@ -135,89 +275,19 @@ export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 
     setError("");
 
     try {
-      // 1. Create deposit order
-      const orderRes = await api("/me/wallet/deposit/order", {
-        method: "POST",
+      const result = await initiateWalletDeposit({
+        amount: numAmount,
         token,
-        body: { amount: Number(amount) }
+        user,
+        methodLabel: method || "Razorpay Payment Gateway",
+        description: "Student Wallet Recharge",
       });
-
-      // 2. Load Razorpay script
-      const sdkReady = await loadRazorpayScript();
-
-      // If Razorpay SDK is ready and keyId is configured
-      if (sdkReady && window.Razorpay && orderRes.keyId && !orderRes.keyId.includes("demo")) {
-        const options = {
-          key: orderRes.keyId,
-          amount: orderRes.amountPaise || Math.round(Number(amount) * 100),
-          currency: "INR",
-          name: "SW MERITX",
-          description: "Student Wallet Recharge",
-          order_id: orderRes.orderId && !orderRes.orderId.includes("test") ? orderRes.orderId : undefined,
-          prefill: {
-            name: user?.name || "Student",
-            email: user?.email || "",
-            contact: user?.phone || ""
-          },
-          theme: {
-            color: "#2563eb"
-          },
-          handler: async function (response) {
-            setBusy(true);
-            try {
-              const verifyRes = await api("/me/wallet/deposit/verify", {
-                method: "POST",
-                token,
-                body: {
-                  amount: Number(amount),
-                  orderId: response.razorpay_order_id || orderRes.orderId,
-                  paymentId: response.razorpay_payment_id,
-                  signature: response.razorpay_signature,
-                  method: "Razorpay Payment Gateway"
-                }
-              });
-              setSuccess(verifyRes);
-              if (onMoneyAdded) onMoneyAdded(verifyRes.newBalance);
-              setTimeout(() => {
-                onClose();
-                setSuccess(null);
-              }, 1200);
-            } catch (err) {
-              setError(err.message || "Payment verification failed.");
-            } finally {
-              setBusy(false);
-            }
-          },
-          modal: {
-            ondismiss: function () {
-              setBusy(false);
-            }
-          }
-        };
-
-        const rzp = new window.Razorpay(options);
-        rzp.on("payment.failed", function (response) {
-          setError(response.error?.description || "Payment was cancelled or failed.");
-          setBusy(false);
-        });
-        rzp.open();
+      if (result.cancelled) {
         return;
       }
-
-      // Fast test/demo recharge fallback
-      const res = await api("/me/wallet/deposit/verify", {
-        method: "POST",
-        token,
-        body: {
-          amount: Number(amount),
-          orderId: orderRes.orderId,
-          paymentId: `pay_test_${Date.now()}`,
-          signature: "demo_sig_verified",
-          method: "Instant Wallet Recharge (UPI/Demo)"
-        }
-      });
+      const res = result.data;
       setSuccess(res);
-      if (onMoneyAdded) onMoneyAdded(res.newBalance || (currentBalance + Number(amount)));
+      if (onMoneyAdded) onMoneyAdded(res.newBalance || (currentBalance + numAmount));
       setTimeout(() => {
         onClose();
         setSuccess(null);
@@ -956,10 +1026,10 @@ export function StudentDashboard() {
                       <td
                         style={{
                           fontWeight: 700,
-                          color: tx.type === "deposit" || tx.type === "refund" ? "#10b981" : "#ef4444",
+                          color: isCreditTxType(tx.type) ? "#10b981" : "#ef4444",
                         }}
                       >
-                        {tx.type === "deposit" || tx.type === "refund" ? "+" : "-"}
+                        {isCreditTxType(tx.type) ? "+" : "-"}
                         {money(tx.amount)}
                       </td>
                       <td>
@@ -1754,7 +1824,7 @@ export function MyWallet() {
    Section 5: Add Money (Simulated Demo Payment Flow)
    ========================================================================== */
 export function AddMoney() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { wallet, refresh: refreshWallet } = useWallet();
   const navigate = useNavigate();
 
@@ -1765,6 +1835,11 @@ export function AddMoney() {
   const [receipt, setReceipt] = useState(null);
 
   const presets = [50, 100, 200, 500, 1000];
+  const methodLabels = {
+    upi: "Razorpay UPI",
+    card: "Razorpay Card",
+    netbanking: "Razorpay NetBanking",
+  };
 
   async function handleDeposit(e) {
     e.preventDefault();
@@ -1777,84 +1852,20 @@ export function AddMoney() {
     setError("");
 
     try {
-      // 1. Create deposit order
-      const orderRes = await api("/me/wallet/deposit/order", {
-        method: "POST",
+      const result = await initiateWalletDeposit({
+        amount: numAmount,
         token,
-        body: { amount: Number(amount) },
+        user: user || wallet?.user,
+        methodLabel: methodLabels[method] || "Razorpay Official Gateway",
+        description: "Wallet Balance Top-Up",
       });
-
-      // 2. Load Razorpay script
-      const sdkReady = await loadRazorpayScript();
-
-      if (sdkReady && window.Razorpay && orderRes.keyId && !orderRes.keyId.includes("demo")) {
-        const options = {
-          key: orderRes.keyId,
-          amount: orderRes.amountPaise || Math.round(Number(amount) * 100),
-          currency: "INR",
-          name: "SW MERITX",
-          description: "Wallet Balance Top-Up",
-          order_id: orderRes.orderId && !orderRes.orderId.includes("test") ? orderRes.orderId : undefined,
-          prefill: {
-            name: wallet?.user?.name || "Student",
-            email: wallet?.user?.email || "",
-          },
-          theme: { color: "#2563eb" },
-          handler: async function (response) {
-            setBusy(true);
-            try {
-              const verifyRes = await api("/me/wallet/deposit/verify", {
-                method: "POST",
-                token,
-                body: {
-                  amount: Number(amount),
-                  orderId: response.razorpay_order_id || orderRes.orderId,
-                  paymentId: response.razorpay_payment_id,
-                  signature: response.razorpay_signature,
-                  method: "Razorpay Official Gateway"
-                },
-              });
-              setReceipt(verifyRes);
-              refreshWallet();
-            } catch (err) {
-              setError(err.message || "Payment verification failed.");
-            } finally {
-              setBusy(false);
-            }
-          },
-          modal: {
-            ondismiss: function () {
-              setBusy(false);
-            }
-          }
-        };
-
-        const rzp = new window.Razorpay(options);
-        rzp.on("payment.failed", function (response) {
-          setError(response.error?.description || "Payment failed or cancelled.");
-          setBusy(false);
-        });
-        rzp.open();
+      if (result.cancelled) {
         return;
       }
-
-      // Fast test/demo recharge fallback
-      const verifyRes = await api("/me/wallet/deposit/verify", {
-        method: "POST",
-        token,
-        body: {
-          amount: Number(amount),
-          orderId: orderRes.orderId,
-          paymentId: `pay_demo_${Date.now()}`,
-          signature: "demo_sig_verified",
-          method: "Instant Wallet Recharge (UPI/Demo)"
-        },
-      });
-
-      setReceipt(verifyRes);
+      setReceipt(result.data);
       refreshWallet();
     } catch (err) {
-      setError(err.message || "Deposit simulation failed.");
+      setError(err.message || "Payment failed. Please retry.");
     } finally {
       setBusy(false);
     }
@@ -1897,12 +1908,12 @@ export function AddMoney() {
             <div className="checkout-breakdown" style={{ marginTop: 20 }}>
               <div className="breakdown-row">
                 <span>Transaction Reference</span>
-                <code>{receipt.reference}</code>
+                <code>{receipt.reference || receipt.transaction?.referenceId || receipt.transaction?.id}</code>
               </div>
               <div className="breakdown-row">
                 <span>Updated Available Balance</span>
                 <strong style={{ color: "#10b981", fontSize: 18 }}>
-                  {money(receipt.wallet?.availableBalance ?? 0)}
+                  {money(receipt.wallet?.availableBalance ?? receipt.newBalance ?? 0)}
                 </strong>
               </div>
             </div>
@@ -2348,7 +2359,7 @@ export function WithdrawMoney() {
 export function DepositHistory() {
   const { wallet, loading, error, refresh } = useWallet();
 
-  const deposits = (wallet?.transactions || []).filter((tx) => tx.type === "deposit");
+  const deposits = (wallet?.transactions || []).filter((tx) => isDepositTxType(tx.type));
 
   return (
     <Shell
@@ -2392,10 +2403,10 @@ export function DepositHistory() {
                   <tr key={tx.id}>
                     <td>{new Date(tx.createdAt).toLocaleString("en-IN")}</td>
                     <td>
-                      <code>{tx.referenceNumber || tx.id}</code>
+                      <code>{tx.referenceId || tx.referenceNumber || tx.id}</code>
                     </td>
                     <td>
-                      <span className="capitalize">{tx.metadata?.paymentMethod || "UPI"}</span>
+                      <span className="capitalize">{tx.metadata?.paymentMethod || tx.description || "UPI"}</span>
                     </td>
                     <td style={{ color: "#10b981", fontWeight: 700 }}>
                       +{money(tx.amount)}
@@ -2429,10 +2440,13 @@ export function TransactionHistory() {
   const [search, setSearch] = useState("");
 
   const transactions = (wallet?.transactions || []).filter((tx) => {
-    const matchType = filter === "all" || tx.type === filter;
+    const matchType =
+      filter === "all" ||
+      (filter === "deposit" ? isDepositTxType(tx.type) : tx.type === filter);
     const matchStatus = statusFilter === "all" || tx.status === statusFilter;
     const matchSearch =
       !search ||
+      tx.referenceId?.toLowerCase().includes(search.toLowerCase()) ||
       tx.referenceNumber?.toLowerCase().includes(search.toLowerCase()) ||
       tx.description?.toLowerCase().includes(search.toLowerCase()) ||
       tx.id?.toLowerCase().includes(search.toLowerCase());
@@ -2511,7 +2525,7 @@ export function TransactionHistory() {
               </thead>
               <tbody>
                 {transactions.map((tx) => {
-                  const isCredit = tx.type === "deposit" || tx.type === "refund";
+                  const isCredit = isCreditTxType(tx.type);
                   return (
                     <tr key={tx.id}>
                       <td>
@@ -2525,7 +2539,7 @@ export function TransactionHistory() {
                       </td>
                       <td style={{ fontSize: 13 }}>{tx.description}</td>
                       <td>
-                        <code>{tx.referenceNumber || "—"}</code>
+                        <code>{tx.referenceId || tx.referenceNumber || "—"}</code>
                       </td>
                       <td
                         style={{

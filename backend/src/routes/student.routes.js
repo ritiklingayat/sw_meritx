@@ -18,6 +18,7 @@ router.get('/wallet', StudentController.getWallet);
 router.get('/wallet/transactions', StudentController.getWalletTransactions);
 router.post('/wallet/deposit/order', StudentController.depositOrder);
 router.post('/wallet/deposit/verify', StudentController.depositVerify);
+router.get('/wallet/deposit/status/:orderId', StudentController.depositStatus);
 router.post('/wallet/deposit', StudentController.depositVerify);
 router.post('/wallet/withdraw', StudentController.withdraw);
 router.get('/wallet/withdrawals', StudentController.getWithdrawals);

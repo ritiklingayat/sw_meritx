@@ -2,8 +2,40 @@ import crypto from 'crypto';
 import { prisma } from '../config/prisma.js';
 import { env } from '../config/env.js';
 import { BadRequestError, NotFoundError } from '../utils/errors.js';
+import { WalletService } from './wallet.service.js';
 
 export class PaymentService {
+  static hasRealRazorpaySecret() {
+    return Boolean(env.RAZORPAY_KEY_SECRET && !env.RAZORPAY_KEY_SECRET.includes('demo'));
+  }
+
+  static verifySignature({ orderId, paymentId, signature }) {
+    if (!orderId || !paymentId || !signature || !env.RAZORPAY_KEY_SECRET) {
+      return false;
+    }
+    const expected = crypto
+      .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+      .update(`${orderId}|${paymentId}`)
+      .digest('hex');
+
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(String(signature), 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+
+  static async fetchCapturedPaymentForOrder(orderId) {
+    if (!orderId || !WalletService.hasLiveOrTestRazorpayKeys()) return null;
+    const auth = Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
+    const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`, {
+      headers: { Authorization: `Basic ${auth}` }
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    const items = Array.isArray(data?.items) ? data.items : [];
+    return items.find((p) => p.status === 'captured') || null;
+  }
+
   static getConfiguration() {
     return {
       configured: true,
@@ -25,16 +57,31 @@ export class PaymentService {
       payablePaise = BigInt(Math.round(Number(amount) * 100));
     }
 
-    const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    let orderId = `ord_demo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    let isGatewayOrder = false;
 
-    const payment = await prisma.payment.create({
+    if (WalletService.hasLiveOrTestRazorpayKeys() && payablePaise > BigInt(0)) {
+      const rzpOrder = await WalletService.createRazorpayOrder({
+        amountPaise: payablePaise,
+        receipt: `rcpt_${Date.now()}`,
+        notes: {
+          platform: 'SW MERITX',
+          userId: String(userId),
+          purpose: examId ? 'exam_registration' : 'wallet_deposit'
+        }
+      });
+      orderId = rzpOrder.id;
+      isGatewayOrder = true;
+    }
+
+    await prisma.payment.create({
       data: {
         userId,
         purpose: examId ? 'exam_registration' : 'wallet_deposit',
         targetId: examId || null,
         amountPaise: payablePaise,
         currency: 'INR',
-        gateway: 'Razorpay Standalone',
+        gateway: isGatewayOrder ? 'Razorpay' : 'Razorpay Demo',
         gatewayOrderId: orderId,
         status: 'created'
       }
@@ -43,7 +90,8 @@ export class PaymentService {
     return {
       configured: true,
       keyId: env.RAZORPAY_KEY_ID || 'rzp_test_meritx_demo',
-      mode: 'test',
+      mode: isGatewayOrder ? (env.RAZORPAY_KEY_ID.startsWith('rzp_live_') ? 'live' : 'test') : 'demo',
+      isGatewayOrder,
       orderId,
       order: {
         id: orderId,
@@ -57,13 +105,16 @@ export class PaymentService {
   }
 
   static async verifyPayment({ userId, examId, examTitle, razorpayOrderId, razorpayPaymentId, razorpaySignature, amount }) {
-    if (env.RAZORPAY_KEY_SECRET && razorpaySignature && razorpayOrderId && razorpayPaymentId) {
-      const expectedSignature = crypto
-        .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
-        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-        .digest('hex');
+    const isDemoTx =
+      String(razorpayOrderId || '').startsWith('order_demo_') ||
+      String(razorpayOrderId || '').startsWith('ord_demo_') ||
+      (String(razorpaySignature || '').startsWith('demo_sig') && !this.hasRealRazorpaySecret());
 
-      if (expectedSignature !== razorpaySignature) {
+    if (this.hasRealRazorpaySecret() && !isDemoTx) {
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        throw new BadRequestError('Missing Razorpay payment verification parameters.');
+      }
+      if (!this.verifySignature({ orderId: razorpayOrderId, paymentId: razorpayPaymentId, signature: razorpaySignature })) {
         throw new BadRequestError('Invalid Razorpay payment signature verification.');
       }
     }
@@ -113,7 +164,7 @@ export class PaymentService {
       });
     }
 
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
 
     return {
       verified: true,
@@ -129,16 +180,68 @@ export class PaymentService {
     };
   }
 
-  static async recordFailure({ orderId, reason }) {
+  static async recordFailure({ orderId, paymentId, reason }) {
     if (orderId) {
       await prisma.payment.updateMany({
-        where: { gatewayOrderId: orderId },
+        where: {
+          gatewayOrderId: orderId,
+          status: { not: 'captured' }
+        },
         data: {
+          ...(paymentId ? { gatewayPaymentId: paymentId } : {}),
           status: 'failed',
           failureReason: reason || 'Transaction cancelled or gateway failure'
         }
       });
     }
     return { status: 'recorded' };
+  }
+
+  static async handleWebhook({ rawBody, signature, payload }) {
+    if (env.RAZORPAY_WEBHOOK_SECRET) {
+      if (!signature || !rawBody) {
+        throw new BadRequestError('Missing Razorpay webhook signature.');
+      }
+      const expected = crypto
+        .createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET)
+        .update(rawBody)
+        .digest('hex');
+      const a = Buffer.from(expected, 'utf8');
+      const b = Buffer.from(String(signature), 'utf8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        throw new BadRequestError('Invalid Razorpay webhook signature.');
+      }
+    }
+
+    const event = payload?.event;
+    const entity = payload?.payload?.payment?.entity;
+    if (!event || !entity) {
+      return { received: true, ignored: true };
+    }
+
+    const orderId = entity.order_id;
+    const paymentId = entity.id;
+
+    if (event === 'payment.captured' && orderId) {
+      const paymentRow = await prisma.payment.findUnique({
+        where: { gatewayOrderId: orderId }
+      }).catch(() => null);
+
+      if (paymentRow && paymentRow.purpose === 'wallet_deposit' && paymentRow.status !== 'captured') {
+        await WalletService.captureDeposit({
+          userId: paymentRow.userId,
+          orderId,
+          paymentId,
+          signature: 'webhook_verified',
+          amount: Number(paymentRow.amountPaise) / 100,
+          method: `Razorpay ${String(entity.method || 'UPI').toUpperCase()} (${paymentId})`
+        });
+      }
+    } else if (event === 'payment.failed' && orderId) {
+      const desc = entity.error_description || entity.error_reason || 'Razorpay payment failed';
+      await this.recordFailure({ orderId, paymentId, reason: desc });
+    }
+
+    return { received: true, event };
   }
 }

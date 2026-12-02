@@ -52,8 +52,13 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }));
 
-// Body Parsers
-app.use(express.json({ limit: '10mb' }));
+// Body Parsers (retain rawBody for Razorpay webhook HMAC verification)
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Global Rate Limiter

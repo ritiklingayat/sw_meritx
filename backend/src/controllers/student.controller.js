@@ -1,7 +1,7 @@
-import crypto from 'crypto';
 import { env } from '../config/env.js';
 import { StudentService } from '../services/student.service.js';
 import { WalletService } from '../services/wallet.service.js';
+import { PaymentService } from '../services/payment.service.js';
 import { ExamService } from '../services/exam.service.js';
 import { prisma } from '../config/prisma.js';
 import { successResponse } from '../utils/apiResponse.js';
@@ -137,51 +137,89 @@ export class StudentController {
 
   static async depositVerify(req, res, next) {
     try {
-      const { orderId, paymentId, signature, amount, method } = req.body;
+      const orderId = req.body.orderId || req.body.razorpay_order_id || req.body.razorpayOrderId;
+      const paymentId = req.body.paymentId || req.body.razorpay_payment_id || req.body.razorpayPaymentId;
+      const signature = req.body.signature || req.body.razorpay_signature || req.body.razorpaySignature;
+      const { amount, method } = req.body;
 
-      // Verify Razorpay HMAC SHA-256 signature if real credentials and signature are supplied
-      if (
-        signature &&
-        orderId &&
-        paymentId &&
-        env.RAZORPAY_KEY_SECRET &&
-        !env.RAZORPAY_KEY_SECRET.includes('demo') &&
-        !signature.startsWith('demo_sig')
-      ) {
-        const expectedSignature = crypto
-          .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
-          .update(`${orderId}|${paymentId}`)
-          .digest('hex');
+      const isDemoOrder = String(orderId || '').startsWith('order_demo_');
+      const hasRealSecret = PaymentService.hasRealRazorpaySecret();
 
-        if (expectedSignature !== signature) {
+      // When real Razorpay credentials are configured, require valid HMAC-SHA256 signature verification
+      if (hasRealSecret && !isDemoOrder) {
+        if (!orderId || !paymentId || !signature) {
+          throw new BadRequestError('Missing Razorpay payment verification parameters.');
+        }
+        const valid = PaymentService.verifySignature({ orderId, paymentId, signature });
+        if (!valid) {
           throw new BadRequestError('Invalid Razorpay payment signature verification.');
         }
       }
 
-      // Update payment record in databas
-      if (orderId || paymentId) {
-        await prisma.payment.updateMany({
-          where: {
-            OR: [
-              { gatewayOrderId: orderId },
-              { gatewayPaymentId: paymentId }
-            ]
-          },
-          data: {
-            gatewayPaymentId: paymentId,
-            gatewaySignature: signature,
-            status: 'captured',
-            verifiedAt: new Date()
-          }
-        }).catch(() => null);
+      const result = await WalletService.captureDeposit({
+        userId: req.user.id,
+        orderId,
+        paymentId,
+        signature: signature || 'demo_sig_verified',
+        amount,
+        method
+      });
+
+      return res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async depositStatus(req, res, next) {
+    try {
+      const orderId = req.params.orderId || req.body.orderId;
+      if (!orderId) {
+        throw new BadRequestError('Order ID is required.');
       }
 
-      const result = await WalletService.addMoney({
-        userId: req.user.id,
-        amount: Number(amount || 0),
-        method: method || (paymentId ? `Razorpay (${paymentId})` : 'UPI Top-up')
+      const existing = await prisma.payment.findUnique({
+        where: { gatewayOrderId: orderId }
       });
-      return res.status(200).json(result);
+
+      if (!existing || existing.userId !== req.user.id) {
+        throw new BadRequestError('Deposit order not found for this account.');
+      }
+
+      if (existing.status === 'captured') {
+        const wallet = await WalletService.getWallet(req.user.id);
+        return res.status(200).json({
+          success: true,
+          status: 'captured',
+          newBalance: wallet.balance,
+          reference: existing.gatewayPaymentId || existing.gatewayOrderId,
+          wallet: {
+            availableBalance: wallet.availableBalance,
+            balance: wallet.balance,
+            currency: 'INR'
+          }
+        });
+      }
+
+      // Check directly with Razorpay Orders API if payment was captured (e.g., UPI intent return)
+      const capturedPayment = await PaymentService.fetchCapturedPaymentForOrder(orderId);
+      if (capturedPayment) {
+        const result = await WalletService.captureDeposit({
+          userId: req.user.id,
+          orderId,
+          paymentId: capturedPayment.id,
+          signature: 'razorpay_api_verified',
+          amount: Number(existing.amountPaise) / 100,
+          method: `Razorpay ${String(capturedPayment.method || 'UPI').toUpperCase()} (${capturedPayment.id})`
+        });
+        return res.status(200).json({ ...result, status: 'captured' });
+      }
+
+      return res.status(200).json({
+        success: false,
+        status: existing.status,
+        failureReason: existing.failureReason || null
+      });
     } catch (err) {
       next(err);
     }

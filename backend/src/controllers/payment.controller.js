@@ -44,7 +44,21 @@ export class PaymentController {
     try {
       const result = await PaymentService.recordFailure({
         orderId: req.body.orderId,
+        paymentId: req.body.paymentId,
         reason: req.body.reason
+      });
+      return res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async webhook(req, res, next) {
+    try {
+      const result = await PaymentService.handleWebhook({
+        rawBody: req.rawBody,
+        signature: req.headers['x-razorpay-signature'],
+        payload: req.body
       });
       return res.status(200).json(result);
     } catch (err) {
