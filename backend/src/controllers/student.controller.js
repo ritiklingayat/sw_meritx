@@ -158,7 +158,7 @@ export class StudentController {
         }
       }
 
-      // Update payment record in database
+      // Update payment record in databas
       if (orderId || paymentId) {
         await prisma.payment.updateMany({
           where: {
