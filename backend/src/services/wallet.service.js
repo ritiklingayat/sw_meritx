@@ -142,6 +142,7 @@ export class WalletService {
         amount: Number(amountPaise),
         currency: 'INR',
         receipt,
+        payment_capture: 1,
         notes
       })
     });

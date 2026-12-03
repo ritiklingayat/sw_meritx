@@ -142,7 +142,9 @@ export class StudentController {
       const signature = req.body.signature || req.body.razorpay_signature || req.body.razorpaySignature;
       const { amount, method } = req.body;
 
-      const isDemoOrder = String(orderId || '').startsWith('order_demo_');
+      const isDemoOrder =
+        String(orderId || '').startsWith('order_demo_') ||
+        String(orderId || '').startsWith('ord_demo_');
       const hasRealSecret = PaymentService.hasRealRazorpaySecret();
 
       // When real Razorpay credentials are configured, require valid HMAC-SHA256 signature verification
@@ -201,8 +203,9 @@ export class StudentController {
         });
       }
 
-      // Check directly with Razorpay Orders API if payment was captured (e.g., UPI intent return)
-      const capturedPayment = await PaymentService.fetchCapturedPaymentForOrder(orderId);
+      // Check directly with Razorpay Orders API if payment was captured/authorized or failed
+      const { capturedPayment, failureReason, failedPaymentId } =
+        await PaymentService.inspectOrderPayments(orderId);
       if (capturedPayment) {
         const result = await WalletService.captureDeposit({
           userId: req.user.id,
@@ -215,10 +218,18 @@ export class StudentController {
         return res.status(200).json({ ...result, status: 'captured' });
       }
 
+      if (failureReason && existing.status !== 'failed') {
+        await PaymentService.recordFailure({
+          orderId,
+          paymentId: failedPaymentId,
+          reason: failureReason
+        }).catch(() => {});
+      }
+
       return res.status(200).json({
         success: false,
-        status: existing.status,
-        failureReason: existing.failureReason || null
+        status: failureReason ? 'failed' : existing.status,
+        failureReason: failureReason || existing.failureReason || null
       });
     } catch (err) {
       next(err);

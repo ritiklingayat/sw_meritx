@@ -119,6 +119,53 @@ function isDepositTxType(type) {
   return type === "deposit" || type === "credit";
 }
 
+function isDemoOrderId(orderId) {
+  const id = String(orderId || "");
+  return id.startsWith("order_demo_") || id.startsWith("ord_demo_");
+}
+
+function isRiskCheckFailure({ reason = "", description = "" }) {
+  const lower = String(description || "").toLowerCase();
+  return reason === "payment_risk_check_failed" || lower.includes("registered website");
+}
+
+function formatRazorpayFailure({ reason = "", description = "" }) {
+  const rawDesc = description || "Payment was cancelled or failed.";
+  if (isRiskCheckFailure({ reason, description: rawDesc })) {
+    return `Razorpay blocked this live payment because ${window.location.origin} is not whitelisted in your Razorpay Dashboard (Account & Settings → Website & App Details), or because a self-payment/risk check was triggered.`;
+  }
+  return rawDesc;
+}
+
+async function reconcileDepositStatus({ orderId, token, attempts = 3, delayMs = 1500 }) {
+  if (!orderId || isDemoOrderId(orderId)) {
+    return { captured: false, failureReason: null };
+  }
+
+  let lastFailureReason = null;
+  for (let i = 0; i < attempts; i += 1) {
+    if (i > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+    try {
+      const statusRes = await api(`/me/wallet/deposit/status/${encodeURIComponent(orderId)}`, {
+        method: "GET",
+        token,
+      });
+      if (statusRes?.status === "captured") {
+        return { captured: true, data: statusRes };
+      }
+      if (statusRes?.status === "failed") {
+        lastFailureReason = statusRes.failureReason || "Razorpay payment failed.";
+        break;
+      }
+    } catch {
+      // Retry transient status check errors
+    }
+  }
+  return { captured: false, failureReason: lastFailureReason };
+}
+
 async function initiateWalletDeposit({
   amount,
   token,
@@ -143,8 +190,18 @@ async function initiateWalletDeposit({
       throw new Error("Unable to load Razorpay Checkout SDK. Please check your internet connection and retry.");
     }
 
+    const cleanContact = String(user?.phone || "").replace(/\D/g, "");
+    const prefill = {
+      name: user?.name || "Student",
+      ...(user?.email ? { email: String(user.email).trim() } : {}),
+      ...(cleanContact.length >= 10 ? { contact: cleanContact.slice(-10) } : {}),
+    };
+
     return new Promise((resolve, reject) => {
       let settled = false;
+      let lastFailureMessage = "";
+      let rzp = null;
+
       const options = {
         key: orderRes.keyId,
         amount: orderRes.amountPaise || Math.round(Number(amount) * 100),
@@ -152,14 +209,10 @@ async function initiateWalletDeposit({
         name: "SW MERITX",
         description,
         order_id:
-          orderRes.orderId && !orderRes.orderId.startsWith("order_demo_")
+          orderRes.orderId && !isDemoOrderId(orderRes.orderId)
             ? orderRes.orderId
             : undefined,
-        prefill: {
-          name: user?.name || "Student",
-          email: user?.email || "",
-          contact: user?.phone || "",
-        },
+        prefill,
         theme: { color: "#2563eb" },
         handler: async function (response) {
           if (settled) return;
@@ -185,30 +238,26 @@ async function initiateWalletDeposit({
           ondismiss: async function () {
             if (settled) return;
             settled = true;
-            try {
-              // Reconcile in case UPI payment succeeded just as modal was dismissed
-              if (orderRes.orderId && !orderRes.orderId.startsWith("order_demo_")) {
-                const statusRes = await api(`/me/wallet/deposit/status/${encodeURIComponent(orderRes.orderId)}`, {
-                  method: "GET",
-                  token,
-                });
-                if (statusRes?.status === "captured") {
-                  resolve({ cancelled: false, data: statusRes });
-                  return;
-                }
-              }
-            } catch {
-              // Ignore reconciliation error on user dismiss
+            const reconciled = await reconcileDepositStatus({
+              orderId: orderRes.orderId,
+              token,
+            });
+            if (reconciled.captured) {
+              resolve({ cancelled: false, data: reconciled.data });
+              return;
+            }
+            const failureMsg = lastFailureMessage || reconciled.failureReason;
+            if (failureMsg) {
+              reject(new Error(failureMsg));
+              return;
             }
             resolve({ cancelled: true, data: null });
           },
         },
       };
 
-      const rzp = new window.Razorpay(options);
+      rzp = new window.Razorpay(options);
       rzp.on("payment.failed", function (response) {
-        if (settled) return;
-        settled = true;
         const rawDesc = response.error?.description || "Payment was cancelled or failed.";
         const reason = response.error?.reason || "";
         const failedPaymentId = response.error?.metadata?.payment_id || null;
@@ -222,15 +271,18 @@ async function initiateWalletDeposit({
           },
         }).catch(() => {});
 
-        if (reason === "payment_risk_check_failed" || rawDesc.toLowerCase().includes("registered website")) {
-          reject(
-            new Error(
-              `Razorpay blocked this live payment because ${window.location.origin} does not match the registered website(s) in your Razorpay Dashboard (Account & Settings → Website & App Details).`
-            )
-          );
-          return;
+        lastFailureMessage = formatRazorpayFailure({ reason, description: rawDesc });
+
+        if (isRiskCheckFailure({ reason, description: rawDesc })) {
+          if (settled) return;
+          settled = true;
+          try {
+            rzp?.close?.();
+          } catch {
+            // Ignore modal close errors
+          }
+          reject(new Error(lastFailureMessage));
         }
-        reject(new Error(rawDesc));
       });
       rzp.open();
     });

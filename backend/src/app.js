@@ -18,6 +18,9 @@ if (!BigInt.prototype.toJSON) {
 
 const app = express();
 
+// Trust first reverse proxy (Render / Vercel) for accurate client IP & rate limiting
+app.set('trust proxy', 1);
+
 // Security Headers
 app.use(helmet({
   contentSecurityPolicy: false, // Allows Temml & Swagger UI assets

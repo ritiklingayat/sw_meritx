@@ -18,6 +18,12 @@ services:
         generateValue: true
       - key: FRONTEND_URL
         sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
       - key: ENABLE_REAL_MONEY
         value: "false"
       - key: ENABLE_REAL_WITHDRAWALS

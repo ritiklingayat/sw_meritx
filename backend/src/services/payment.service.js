@@ -24,16 +24,64 @@ export class PaymentService {
     return crypto.timingSafeEqual(a, b);
   }
 
-  static async fetchCapturedPaymentForOrder(orderId) {
-    if (!orderId || !WalletService.hasLiveOrTestRazorpayKeys()) return null;
+  static async captureAuthorizedPayment(payment) {
+    if (!payment?.id || !WalletService.hasLiveOrTestRazorpayKeys()) return null;
+    const auth = Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
+    const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(payment.id)}/capture`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        amount: payment.amount,
+        currency: payment.currency || 'INR'
+      })
+    });
+    if (!res.ok) return null;
+    const captured = await res.json().catch(() => null);
+    return captured?.status === 'captured' ? captured : null;
+  }
+
+  static async inspectOrderPayments(orderId) {
+    if (!orderId || !WalletService.hasLiveOrTestRazorpayKeys()) {
+      return { capturedPayment: null, failureReason: null, failedPaymentId: null };
+    }
     const auth = Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
     const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`, {
       headers: { Authorization: `Basic ${auth}` }
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return { capturedPayment: null, failureReason: null, failedPaymentId: null };
+    }
     const data = await res.json().catch(() => ({}));
     const items = Array.isArray(data?.items) ? data.items : [];
-    return items.find((p) => p.status === 'captured') || null;
+
+    const captured = items.find((p) => p.status === 'captured');
+    if (captured) {
+      return { capturedPayment: captured, failureReason: null, failedPaymentId: null };
+    }
+
+    const authorized = items.find((p) => p.status === 'authorized');
+    if (authorized) {
+      const newlyCaptured = await this.captureAuthorizedPayment(authorized);
+      if (newlyCaptured) {
+        return { capturedPayment: newlyCaptured, failureReason: null, failedPaymentId: null };
+      }
+    }
+
+    const failed = items.find((p) => p.status === 'failed');
+    if (failed) {
+      const reason = failed.error_description || failed.error_reason || 'Razorpay payment failed';
+      return { capturedPayment: null, failureReason: reason, failedPaymentId: failed.id || null };
+    }
+
+    return { capturedPayment: null, failureReason: null, failedPaymentId: null };
+  }
+
+  static async fetchCapturedPaymentForOrder(orderId) {
+    const { capturedPayment } = await this.inspectOrderPayments(orderId);
+    return capturedPayment;
   }
 
   static getConfiguration() {
@@ -215,14 +263,15 @@ export class PaymentService {
 
     const event = payload?.event;
     const entity = payload?.payload?.payment?.entity;
-    if (!event || !entity) {
+    const orderEntity = payload?.payload?.order?.entity;
+    if (!event || (!entity && !orderEntity)) {
       return { received: true, ignored: true };
     }
 
-    const orderId = entity.order_id;
-    const paymentId = entity.id;
+    const orderId = entity?.order_id || orderEntity?.id;
+    const paymentId = entity?.id;
 
-    if (event === 'payment.captured' && orderId) {
+    if ((event === 'payment.captured' || event === 'order.paid') && orderId) {
       const paymentRow = await prisma.payment.findUnique({
         where: { gatewayOrderId: orderId }
       }).catch(() => null);
@@ -234,11 +283,11 @@ export class PaymentService {
           paymentId,
           signature: 'webhook_verified',
           amount: Number(paymentRow.amountPaise) / 100,
-          method: `Razorpay ${String(entity.method || 'UPI').toUpperCase()} (${paymentId})`
+          method: `Razorpay ${String(entity?.method || 'UPI').toUpperCase()} (${paymentId || orderId})`
         });
       }
     } else if (event === 'payment.failed' && orderId) {
-      const desc = entity.error_description || entity.error_reason || 'Razorpay payment failed';
+      const desc = entity?.error_description || entity?.error_reason || 'Razorpay payment failed';
       await this.recordFailure({ orderId, paymentId, reason: desc });
     }
 

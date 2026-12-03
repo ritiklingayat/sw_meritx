@@ -239,3 +239,79 @@ test('Razorpay - Webhook verifies signature and records failed payment', async (
     prisma.payment.updateMany = prevUpdateMany;
   }
 });
+
+test('Razorpay - inspectOrderPayments auto-captures authorized UPI payment', async () => {
+  const prevKey = env.RAZORPAY_KEY_ID;
+  const prevSecret = env.RAZORPAY_KEY_SECRET;
+  const prevFetch = globalThis.fetch;
+
+  env.RAZORPAY_KEY_ID = 'rzp_live_unit_test';
+  env.RAZORPAY_KEY_SECRET = 'live_secret_for_unit_test_12345';
+
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url, method: init.method || 'GET' });
+    if (url.endsWith('/payments')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          items: [{ id: 'pay_auth_123', status: 'authorized', amount: 50000, currency: 'INR', method: 'upi' }]
+        })
+      };
+    }
+    if (url.endsWith('/capture')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'pay_auth_123', status: 'captured', amount: 50000, currency: 'INR', method: 'upi' })
+      };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  try {
+    const res = await PaymentService.inspectOrderPayments('order_auth_123');
+    assert.strictEqual(res.capturedPayment?.id, 'pay_auth_123');
+    assert.strictEqual(res.capturedPayment?.status, 'captured');
+    assert.strictEqual(res.failureReason, null);
+    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(calls[1].method, 'POST');
+  } finally {
+    env.RAZORPAY_KEY_ID = prevKey;
+    env.RAZORPAY_KEY_SECRET = prevSecret;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('Razorpay - inspectOrderPayments surfaces failure reason from failed order payment', async () => {
+  const prevKey = env.RAZORPAY_KEY_ID;
+  const prevSecret = env.RAZORPAY_KEY_SECRET;
+  const prevFetch = globalThis.fetch;
+
+  env.RAZORPAY_KEY_ID = 'rzp_live_unit_test';
+  env.RAZORPAY_KEY_SECRET = 'live_secret_for_unit_test_12345';
+
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      items: [{
+        id: 'pay_failed_999',
+        status: 'failed',
+        error_description: 'Payment blocked as website does not match registered website(s)'
+      }]
+    })
+  });
+
+  try {
+    const res = await PaymentService.inspectOrderPayments('order_failed_999');
+    assert.strictEqual(res.capturedPayment, null);
+    assert.strictEqual(res.failedPaymentId, 'pay_failed_999');
+    assert.match(res.failureReason, /registered website/);
+  } finally {
+    env.RAZORPAY_KEY_ID = prevKey;
+    env.RAZORPAY_KEY_SECRET = prevSecret;
+    globalThis.fetch = prevFetch;
+  }
+});
