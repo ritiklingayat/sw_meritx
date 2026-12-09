@@ -18,6 +18,9 @@ if (!BigInt.prototype.toJSON) {
 
 const app = express();
 
+// Trust first reverse proxy (Render / Vercel) for accurate client IP & rate limiting
+app.set('trust proxy', 1);
+
 // Security Headers
 app.use(helmet({
   contentSecurityPolicy: false, // Allows Temml & Swagger UI assets
@@ -52,8 +55,13 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }));
 
-// Body Parsers
-app.use(express.json({ limit: '10mb' }));
+// Body Parsers (retain rawBody for Razorpay webhook HMAC verification)
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Global Rate Limiter

@@ -97,6 +97,18 @@ export async function api(path, { method = 'GET', body, token, headers = {} } = 
     }
     // If backend is unreachable (Failed to fetch) and offline fallback is permitted, delegate locally
     const isNetworkError = err.name === 'TypeError' && err.message.includes('fetch');
+    const isRealGatewayPaymentCall =
+      cleanPath.startsWith('/me/wallet/deposit/status/') ||
+      ((cleanPath === '/me/wallet/deposit/verify' || cleanPath === '/me/wallet/deposit' || cleanPath === '/payments/verify') &&
+        body?.orderId &&
+        !String(body.orderId).startsWith('order_demo_') &&
+        !String(body.orderId).startsWith('ord_demo_'));
+    if (isNetworkError && isRealGatewayPaymentCall) {
+      const netErr = new Error('Unable to reach the payment verification server. Please check your connection and retry.');
+      netErr.code = 'NETWORK_ERROR';
+      netErr.retryable = true;
+      throw netErr;
+    }
     if (isNetworkError) {
       console.warn(`[API] Backend unreachable at ${targetUrl}. Engaging client-side service fallback.`);
       return localFallbackRouter(path, { method, body, token: authToken });
@@ -530,7 +542,8 @@ async function localFallbackRouter(path, { method = 'GET', body, token } = {}) {
       throw new Error('Recharge amount must be between ₹1 and ₹1,000.');
     }
     return {
-      orderId: `order_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      orderId: `order_demo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      isGatewayOrder: false,
       amount: numAmount,
       amountPaise: Math.round(numAmount * 100),
       currency: 'INR',
