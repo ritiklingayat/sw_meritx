@@ -666,7 +666,7 @@
 }
 .search-box {
   flex: 1;
-  min-width: 280px;
+  min-width: min(100%, 260px);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -716,7 +716,12 @@
   gap: 8px;
   margin-bottom: 24px;
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   padding-bottom: 4px;
+}
+.catalog-category-chips::-webkit-scrollbar {
+  display: none;
 }
 .catalog-chip {
   padding: 8px 18px;
@@ -745,7 +750,7 @@
 /* Course Catalog Grid & Cards */
 .course-catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 24px;
   margin-bottom: 40px;
 }

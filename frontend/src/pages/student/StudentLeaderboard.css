@@ -480,6 +480,18 @@
   }
 }
 
+@media (max-width: 640px) {
+  .search-input-wrap {
+    width: 100%;
+  }
+  .podium-card {
+    padding: 18px 14px;
+  }
+  .rank-huge-badge {
+    justify-content: flex-start;
+  }
+}
+
 @media (max-width: 480px) {
   .rank-title {
     font-size: 17px;

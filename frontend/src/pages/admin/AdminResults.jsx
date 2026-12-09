@@ -298,7 +298,7 @@ export default function AdminResults() {
               </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+            <div className="admin-modal-grid-2" style={{ marginBottom: 16 }}>
               <div style={{ background: "#f8fafc", padding: 12, borderRadius: 8 }}>
                 <small style={{ color: "#64748b" }}>Calculated Marks</small>
                 <div style={{ fontSize: 20, fontWeight: 800, color: "#2563eb" }}>
@@ -313,7 +313,7 @@ export default function AdminResults() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 16 }}>
+            <div className="admin-modal-grid-3" style={{ marginBottom: 16 }}>
               <div style={{ background: "#f0fdf4", padding: 10, borderRadius: 8, textAlign: "center" }}>
                 <small style={{ color: "#166534" }}>Correct</small>
                 <div style={{ fontSize: 16, fontWeight: 800, color: "#16a34a" }}>{selectedResult.correct}</div>

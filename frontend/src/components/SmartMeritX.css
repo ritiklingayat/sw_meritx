@@ -861,12 +861,13 @@
 /* Mobile & Tablet Responsive Layout */
 @media (max-width: 640px) {
   .smx-launcher {
-    right: 14px;
-    bottom: 14px;
-    height: 54px;
+    right: 12px;
+    bottom: 12px;
+    min-width: 46px;
+    height: 46px;
   }
   .smx-launcher:not(.minimized) {
-    width: 54px;
+    width: 46px;
   }
   .smx-launcher::before {
     display: none;

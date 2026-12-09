@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import SmartMeritX from "./components/SmartMeritX";
+import PromoModal from "./components/PromoModal";
 import Home from "./pages/public/Home";
 import Exams from "./pages/public/Exams";
 import ExamDetails from "./pages/public/ExamDetails";
@@ -118,6 +119,13 @@ function AdminRoute() {
     return <AdminDashboard />;
   }
   return <Navigate to={"/" + userRole} replace />;
+}
+
+function PublicPromoWrapper() {
+  const location = useLocation();
+  const isPublicLanding =
+    location.pathname === "/" || location.pathname === "/exams";
+  return isPublicLanding ? <PromoModal /> : null;
 }
 
 const protect = (role, Component) => (
@@ -352,6 +360,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <PublicPromoWrapper />
         <SmartMeritX />
       </AuthProvider>
     </BrowserRouter>

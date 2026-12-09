@@ -404,4 +404,38 @@
   .bank-approval-row .btn {
     width: 100%;
   }
+  .admin-row {
+    flex-wrap: wrap;
+  }
+  .admin-row > div:nth-child(2) {
+    min-width: 160px;
+  }
+  .custom-duration-grid {
+    flex-wrap: wrap;
+  }
+  .instruction-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+}
+
+.admin-modal-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.admin-modal-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .admin-modal-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .admin-modal-grid-3 {
+    grid-template-columns: 1fr;
+  }
 }

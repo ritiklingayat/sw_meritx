@@ -21,4 +21,4 @@ router.post('/student/resend-otp', authRateLimiter, AuthController.studentResend
 router.post('/student/complete-registration', authRateLimiter, AuthController.studentCompleteRegistration);
 router.post('/student/reset-password', authRateLimiter, AuthController.studentResetPassword);
 
-export default router;
+export default router;  

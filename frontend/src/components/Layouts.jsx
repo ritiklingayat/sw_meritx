@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   GraduationCap,
@@ -7,30 +7,26 @@ import {
   BarChart3,
   Trophy,
   Wallet,
-  LifeBuoy,
   LogOut,
   Menu,
   X,
-  Home,
   BookOpen,
   Users,
   Settings,
   ShieldCheck,
   CreditCard,
-  Bell,
   ChevronRight,
+  ChevronDown,
   ArrowUpRight,
-  ArrowDownLeft,
   FileSpreadsheet,
-  UserCheck,
-  Plus,
   Video,
-  Eye,
   ListChecks,
+  Sparkles,
 } from "lucide-react";
 import Brand from "./Brand";
 import { useAuth } from "../context/AuthContext";
 import "./Layouts.css";
+
 export const routes = {
   student: [
     ["/student", "Dashboard", LayoutDashboard],
@@ -72,92 +68,225 @@ export const routes = {
     ["/admin/exams", "Exam Operations", ClipboardList],
   ],
 };
+
+const examDropdownLinks = [
+  { label: "All Examinations", sub: "Browse full MeritX catalog", to: "/exams" },
+  { label: "JEE Main & Advanced", sub: "Physics, Chemistry & Maths", to: "/exams?type=JEE" },
+  { label: "NEET UG Medical", sub: "NCERT Biology, Physics & Chem", to: "/exams?type=NEET" },
+  { label: "Technical Assessments", sub: "Java, OOP & Data Structures", to: "/exams?type=Technical" },
+];
+
 export function SiteHeader() {
   const { user } = useAuth();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const dropdownRef = useRef(null);
+
+  const close = () => {
+    setOpen(false);
+    setDropdownOpen(false);
+  };
+
+  useEffect(() => {
+    close();
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      if (max <= 0) {
+        setScrollProgress(0);
+        return;
+      }
+      setScrollProgress(Math.min(100, Math.max(0, (window.scrollY / max) * 100)));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const handleOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    const handleEsc = (event) => {
+      if (event.key === "Escape") {
+        close();
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, []);
+
   return (
-    <header className="site-header">
-      <div className="container header-inner">
-        <Link to="/" onClick={close}>
-          <Brand />
-        </Link>
-        <nav
-          className={open ? "nav-links expanded" : "nav-links"}
-          aria-label="Primary navigation"
-        >
-          <Link onClick={close} to="/">
-            Home
+    <div className="site-header-shell">
+      <header className="site-header">
+        <div className="header-inner">
+          <Link to="/" onClick={close} className="header-brand-link">
+            <Brand />
           </Link>
-          <a onClick={close} href="/#subjects" aria-label="Browse subjects">
-            Subjects
-          </a>
-          <a onClick={close} href="/#about">
-            About Us
-          </a>
-          <a onClick={close} href="/#contact">
-            Contact Us
-          </a>
-        </nav>
-        <div className="header-actions">
-          {user ? (
-            <Link className="btn btn-primary small" to={"/" + user.role}>
-              Dashboard <ArrowUpRight size={15} />
-            </Link>
-          ) : (
-            <>
-              <Link className="subtle-link" to="/login">
-                Student Login
-              </Link>
-              <Link className="btn btn-primary small" to="/register">
-                Student Registration <ArrowUpRight size={15} />
-              </Link>
-            </>
-          )}
-          <button
-            className="mobile-trigger"
-            aria-expanded={open}
-            aria-label="Toggle navigation"
-            onClick={() => setOpen(!open)}
+
+          <nav
+            className={open ? "nav-links expanded" : "nav-links"}
+            aria-label="Primary navigation"
           >
-            {open ? <X /> : <Menu />}
-          </button>
+            <div className="nav-dropdown-wrap" ref={dropdownRef}>
+              <button
+                type="button"
+                className={`nav-pill-btn ${dropdownOpen ? "active" : ""}`}
+                aria-expanded={dropdownOpen}
+                onClick={() => setDropdownOpen((prev) => !prev)}
+              >
+                Exams <ChevronDown size={14} className={dropdownOpen ? "rotated" : ""} />
+              </button>
+              {dropdownOpen && (
+                <div className="nav-dropdown-menu" role="menu">
+                  {examDropdownLinks.map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      role="menuitem"
+                      className="nav-dropdown-item"
+                      onClick={close}
+                    >
+                      <strong>{item.label}</strong>
+                      <small>{item.sub}</small>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <a onClick={close} href="/#offerings">
+              Mock Series
+            </a>
+            <a onClick={close} href="/#cbt-mode">
+              CBT Mode
+            </a>
+            <a onClick={close} href="/#features">
+              What We Offer
+            </a>
+
+            <div className="nav-mobile-only-actions">
+              {user ? (
+                <Link className="btn btn-primary small" to={"/" + user.role} onClick={close}>
+                  Open Dashboard <ArrowUpRight size={15} />
+                </Link>
+              ) : (
+                <>
+                  <Link className="btn btn-outline small" to="/login" onClick={close}>
+                    Student Login
+                  </Link>
+                  <Link className="btn btn-primary small" to="/register" onClick={close}>
+                    Enroll Now <ArrowUpRight size={15} />
+                  </Link>
+                </>
+              )}
+            </div>
+          </nav>
+
+          <div className="header-actions">
+            {user ? (
+              <Link className="btn btn-primary small header-cta-btn" to={"/" + user.role}>
+                Dashboard <ArrowUpRight size={15} />
+              </Link>
+            ) : (
+              <>
+                <Link className="subtle-link" to="/login">
+                  Login / Register
+                </Link>
+                <Link className="btn btn-primary small header-cta-btn" to="/exams">
+                  Explore Exams <ArrowUpRight size={14} />
+                </Link>
+              </>
+            )}
+            <button
+              type="button"
+              className="mobile-trigger"
+              aria-expanded={open}
+              aria-label="Toggle navigation"
+              onClick={() => setOpen(!open)}
+            >
+              {open ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
         </div>
-      </div>
-    </header>
+        <div
+          className="header-scroll-bar"
+          style={{ width: `${scrollProgress}%` }}
+          aria-hidden="true"
+        />
+      </header>
+    </div>
   );
 }
+
 export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="container">
-        <div className="footer-top">
-          <div>
+        <div className="footer-grid">
+          <div className="footer-brand-col">
             <Brand />
             <p>
-              A focused JEE and NEET practice experience, designed to make every
-              attempt useful.
+              A focused JEE, NEET, and Technical mock examination platform designed
+              around real CBT practice, transparent scoring, and smart review.
             </p>
+            <button
+              type="button"
+              className="footer-ai-btn"
+              onClick={() => window.dispatchEvent(new CustomEvent("meritx:open-chatbot"))}
+            >
+              <Sparkles size={14} aria-hidden="true" /> Ask Smart MeritX Assistant
+            </button>
           </div>
-          <div className="footer-links">
-            <a href="/#subjects">Subjects</a>
-            <a href="/#about">About Us</a>
-            <a href="/#contact">Contact</a>
+
+          <div className="footer-col">
+            <h4>Examinations</h4>
+            <Link to="/exams">All Examinations</Link>
+            <Link to="/exams?type=JEE">JEE Main & Advanced</Link>
+            <Link to="/exams?type=NEET">NEET UG Medical</Link>
+            <Link to="/exams?type=Technical">Technical Assessments</Link>
+          </div>
+
+          <div className="footer-col">
+            <h4>Platform</h4>
+            <a href="/#cbt-mode">NTA-Style CBT Mode</a>
+            <a href="/#offerings">Featured Test Series</a>
+            <a href="/#features">Platform Capabilities</a>
+            <a href="/#contact">FAQ & Support</a>
+          </div>
+
+          <div className="footer-col">
+            <h4>Portals</h4>
             <Link to="/login">Student Login</Link>
             <Link to="/register">Student Registration</Link>
+            <Link to="/teacher">Faculty Portal</Link>
+            <Link to="/admin">Admin Console</Link>
           </div>
         </div>
+
         <div className="footer-bottom">
           <span>© 2026 Meritx. Learn. Practice. Rise.</span>
           <span>
-            Frontend demonstration · Not affiliated with NTA or IITs · No
-            real-money payments
+            Educational practice platform · Not affiliated with NTA or IITs · Demo
+            wallet & illustrative pricing
           </span>
         </div>
       </div>
     </footer>
   );
 }
+
 export function Shell({ children, title, kicker, description, action }) {
   const { user, logout } = useAuth();
   const nav = useNavigate();
@@ -264,6 +393,7 @@ export function Shell({ children, title, kicker, description, action }) {
     </div>
   );
 }
+
 export function Stat({ icon: Icon, label, value, delta, tone = "blue" }) {
   return (
     <div className="stat-card">
@@ -276,6 +406,7 @@ export function Stat({ icon: Icon, label, value, delta, tone = "blue" }) {
     </div>
   );
 }
+
 export function Loading() {
   return (
     <div className="loading-state">
@@ -284,6 +415,7 @@ export function Loading() {
     </div>
   );
 }
+
 export function Empty({
   title = "Nothing here yet",
   text = "Items will appear here as you use the platform.",

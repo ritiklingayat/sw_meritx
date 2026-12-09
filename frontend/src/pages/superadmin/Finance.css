@@ -246,7 +246,7 @@
 
 .finance-grid-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 16px;
   margin: 20px 0;
 }
@@ -325,7 +325,7 @@
 /* Charts */
 .chart-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 20px;
   margin: 24px 0;
 }
@@ -364,6 +364,41 @@
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+.chart-x-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 8px;
+}
+.chart-x-labels .x-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chart-x-labels .x-label.active {
+  color: #2563eb;
+}
+.chart-tooltip {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  background: #0f172a;
+  color: #ffffff;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 4;
 }
 
 /* Platform Master Wallet Hero Banner */
@@ -454,7 +489,7 @@
 /* Segregation Breakdown Grid */
 .breakdown-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 20px;
   margin-bottom: 24px;
 }
@@ -647,9 +682,39 @@
    Mobile Responsive Adjustments for Superadmin Finance
    ========================================================================== */
 @media (max-width: 768px) {
+  .metric-box.hero-box {
+    grid-column: span 1;
+  }
+  .master-wallet-hero {
+    padding: 20px 16px;
+    gap: 16px;
+  }
+  .hero-content {
+    min-width: 0;
+    width: 100%;
+  }
+  .hero-balance {
+    font-size: 28px;
+  }
+  .hero-actions {
+    align-items: stretch;
+    width: 100%;
+  }
+  .btn-hero-withdraw {
+    width: 100%;
+    justify-content: center;
+    padding: 12px 16px;
+  }
+  .chart-wrapper {
+    padding: 14px;
+  }
+  .bank-info-grid {
+    grid-template-columns: 1fr;
+  }
   .finance-tabs-nav {
     gap: 4px;
     padding-bottom: 6px;
+    scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
   .finance-tab-btn {

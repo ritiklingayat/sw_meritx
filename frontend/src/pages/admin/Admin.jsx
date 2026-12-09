@@ -662,10 +662,13 @@ export function ManageExams() {
 
       {pendingSubmissions.length > 0 && (
         <div
+          className="admin-approval-banner"
           style={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
+            flexWrap: "wrap",
+            gap: 12,
             padding: "14px 18px",
             background: "#fffbeb",
             border: "1.5px solid #f59e0b",
@@ -674,10 +677,10 @@ export function ManageExams() {
             boxShadow: "0 2px 6px rgba(245, 158, 11, 0.1)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flex: "1 1 240px", minWidth: 0 }}>
             <AlertTriangle size={24} style={{ color: "#d97706", flexShrink: 0 }} />
-            <div>
-              <strong style={{ fontSize: 14, color: "#92400e" }}>
+            <div style={{ minWidth: 0 }}>
+              <strong style={{ fontSize: 14, color: "#92400e", display: "block" }}>
                 {pendingSubmissions.length} Teacher Question Bank(s) Awaiting Admin Approval
               </strong>
               <p style={{ margin: "2px 0 0", fontSize: 12, color: "#b45309" }}>
@@ -692,7 +695,6 @@ export function ManageExams() {
               borderColor: activeSection === "submissions" ? "#64748b" : "#d97706",
               color: "#fff",
               whiteSpace: "nowrap",
-              marginLeft: 16,
             }}
             onClick={() => setActiveSection(activeSection === "submissions" ? "exams" : "submissions")}
           >
@@ -701,7 +703,7 @@ export function ManageExams() {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 10, marginBottom: 18, borderBottom: "1px solid #e2e8f0", paddingBottom: 8 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 18, borderBottom: "1px solid #e2e8f0", paddingBottom: 8 }}>
         <button
           type="button"
           className={`btn small ${activeSection === "exams" ? "btn-primary" : "btn-outline"}`}
@@ -2285,7 +2287,7 @@ export function ManageStudents() {
               </button>
             </div>
 
-            <div style={{ marginTop: 18, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <div className="admin-modal-grid-2" style={{ marginTop: 18, gap: 14 }}>
               <div style={{ background: "#f8fafc", padding: 12, borderRadius: 8 }}>
                 <span style={{ fontSize: 11, color: "#64748b", textTransform: "uppercase", fontWeight: 700 }}>
                   Academic Target
@@ -2713,7 +2715,7 @@ export function ManageQuestions() {
 
             <div style={{ marginTop: 12 }}>
               <strong style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>Answer Options & Correct Key</strong>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="admin-modal-grid-2">
                 {form.options.map((opt, oIdx) => (
                   <div key={oIdx} style={{ background: '#f8fafc', padding: 10, borderRadius: 8, border: form.answer === oIdx ? '2px solid #10b981' : '1px solid #e2e8f0' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>

@@ -341,6 +341,15 @@ export default function SmartMeritX() {
       .catch(() => {});
   }, [isOpen, token]);
 
+  useEffect(() => {
+    const handleOpenChatbot = () => {
+      setIsOpen(true);
+      setIsMinimized(false);
+    };
+    window.addEventListener('meritx:open-chatbot', handleOpenChatbot);
+    return () => window.removeEventListener('meritx:open-chatbot', handleOpenChatbot);
+  }, []);
+
   if (isHiddenRoute) return null;
 
   const firstName = user?.name ? String(user.name).split(' ')[0] : '';

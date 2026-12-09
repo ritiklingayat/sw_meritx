@@ -269,6 +269,16 @@
   .question-editor {
     padding: 15px;
   }
+  .question-editor header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .drop-zone {
+    padding: 24px 14px;
+  }
+  .selected-file {
+    flex-wrap: wrap;
+  }
   .option-editor > div {
     grid-template-columns: 18px 22px 1fr 25px;
   }

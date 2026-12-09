@@ -39,6 +39,11 @@ a {
 button {
   cursor: pointer;
 }
+img,
+video,
+canvas {
+  max-width: 100%;
+}
 h1,
 h2,
 h3,
@@ -318,6 +323,24 @@ p {
   .modal-cover {
     padding: 10px;
     align-items: flex-end;
+  }
+  .modal-cover > .panel,
+  .modal-cover > div {
+    max-width: 100% !important;
+    width: 100% !important;
+    max-height: 92dvh;
+    overflow-y: auto;
+    border-radius: 18px 18px 0 0 !important;
+  }
+  .app-content .panel input,
+  .app-content .panel select {
+    max-width: 100%;
+    min-width: 0 !important;
+  }
+  .data-table th,
+  .data-table td {
+    padding: 11px 10px;
+    font-size: 11.5px;
   }
 }
 @media (max-width: 440px) {

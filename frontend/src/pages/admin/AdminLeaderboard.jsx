@@ -138,7 +138,7 @@ export default function AdminLeaderboard() {
       kicker="ADMIN MERIT RANKING ENGINE"
       description="Inspect deterministic merit rankings, participant attempts, score distributions, and export official CSV reports."
       action={
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button className="btn btn-primary small" onClick={handleExportCsv} disabled={!rankings.length}>
             <Download size={15} /> Export CSV Report
           </button>
@@ -151,12 +151,12 @@ export default function AdminLeaderboard() {
       {/* Controls Bar */}
       <div className="panel" style={{ marginBottom: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", flex: 1, minWidth: 0 }}>
             <label style={{ fontSize: 13, fontWeight: 700, color: "#475569", display: "flex", alignItems: "center", gap: 6 }}>
               <Trophy size={16} color="#2563eb" /> Select Exam:
             </label>
             <select
-              style={{ padding: "8px 14px", borderRadius: 8, border: "1.5px solid #cbd5e1", minWidth: 280, fontWeight: 600 }}
+              style={{ padding: "8px 14px", borderRadius: 8, border: "1.5px solid #cbd5e1", minWidth: "min(100%, 280px)", maxWidth: "100%", fontWeight: 600 }}
               value={selectedExamId}
               onChange={(e) => setSelectedExamId(e.target.value)}
             >
@@ -407,7 +407,7 @@ export default function AdminLeaderboard() {
               </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+            <div className="admin-modal-grid-2" style={{ marginBottom: 16 }}>
               <div style={{ background: "#f8fafc", padding: 12, borderRadius: 8 }}>
                 <small style={{ color: "#64748b" }}>Total Score</small>
                 <div style={{ fontSize: 18, fontWeight: 800, color: "#2563eb" }}>

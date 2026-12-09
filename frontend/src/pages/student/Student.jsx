@@ -785,7 +785,7 @@ export function StudentDashboard() {
       kicker="STUDENT EXAMINATION HUB"
       description="Track your registered examinations, results, accuracy, and national rankings."
       action={
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Link to="/student/leaderboard" className="btn btn-primary small">
             <Trophy size={15} /> Merit Leaderboards
           </Link>
@@ -1024,7 +1024,7 @@ export function StudentDashboard() {
             <br />
             Compete on the national merit leaderboard.
           </h2>
-          <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
+          <div style={{ display: "flex", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
             <Link className="btn btn-white small" to="/student/available">
               Explore Available Exams <ArrowUpRight size={15} />
             </Link>
@@ -1135,7 +1135,7 @@ export function MyExams() {
       kicker="STUDENT EXAMINATION PORTAL"
       description="All official competitive examinations, scheduled papers, and mock assessments registered under your account."
       action={
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn btn-soft small" onClick={loadData} title="Refresh exam statuses">
             <RefreshCw size={14} /> Refresh
           </button>
@@ -1194,7 +1194,7 @@ export function MyExams() {
       ) : (
         <div
           className="home-course-grid"
-          style={{ marginBottom: 40, gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))" }}
+          style={{ marginBottom: 40, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 290px), 1fr))" }}
         >
           {displayedExams.map((exam) => {
             const completedAttempt = completedMap.get(exam.id);
@@ -1418,7 +1418,7 @@ export function BrowseExams() {
       ) : filtered.length ? (
         <div
           className="home-course-grid"
-          style={{ marginBottom: 40, gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}
+          style={{ marginBottom: 40, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))" }}
         >
           {filtered.map((exam) => {
             const schedule = getExamScheduleInfo(exam);
@@ -1532,7 +1532,7 @@ export function MyWallet() {
       kicker="INDIVIDUAL STUDENT WALLET"
       description="Manage your funds in INR (₹). Simulated transactions in Demo Mode with instant row-level atomic ledger."
       action={
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button className="btn btn-outline small" onClick={refresh}>
             <RefreshCw size={15} /> Refresh
           </button>
@@ -2445,7 +2445,7 @@ export function TransactionHistory() {
       kicker="FINANCIAL AUDIT"
       description="Detailed ledger of all credits, course debits, withdrawals, and refunds."
       action={
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button className="btn btn-outline small" onClick={refresh}>
             <RefreshCw size={14} /> Refresh
           </button>
@@ -2759,7 +2759,7 @@ export function Results() {
       kicker="PERFORMANCE & ANALYTICS"
       description="Review every completed assessment attempt, evaluation breakdown, accuracy, and national leaderboard standing."
       action={
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Link to="/student/leaderboard" className="btn btn-primary small">
             <Trophy size={15} /> National Leaderboards
           </Link>

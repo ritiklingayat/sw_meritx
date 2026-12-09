@@ -168,144 +168,142 @@ export default function ExamDetails() {
                     ))}
                   </div>
                 </div>
-              </div>
-              <div className="panel" style={{ marginTop: 19 }}>
-                <h3>Exam Rules & Fairness Instructions</h3>
-                {rules.map((rule) => (
-                  <p key={rule} style={{ display: 'flex', alignItems: 'start', gap: 10, fontSize: 12, color: '#657b9a' }}>
-                    <Check size={16} color="#1bc6a5" />
-                    {rule}
-                  </p>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {exam && (
-            <aside className="panel details-side">
-              <span className="eyebrow">EXAM SCHEDULE SUMMARY</span>
-              <div className="details-meta">
-                <CalendarDays size={18} />
-                <span>{friendlyDate(schedule.startsAt || exam.date)}</span>
-              </div>
-              <div className="details-meta">
-                <Clock3 size={18} />
-                <span>Window: {formatTime(schedule.startsAt)} – {formatTime(schedule.endsAt)}</span>
-              </div>
-              <div className="details-meta">
-                <Timer size={18} />
-                <span>Attempt Duration: {exam.duration} minutes</span>
-              </div>
-              <div className="details-meta">
-                <ShieldCheck size={18} />
-                <span>{schedule.proctoringRequired ? 'Proctored (Webcam + Audio)' : 'Standard (No Proctoring)'}</span>
-              </div>
-              <div className="details-meta">
-                <Trophy size={18} />
-                <span>{exam.marks} maximum marks (Pass: {exam.passingMarks || 40})</span>
-              </div>
-              <div className="hr" />
-              <small className="muted">REGISTRATION FEE</small>
-              {isFeeHidden ? (
-                <h2 style={{ fontSize: 22, margin: '7px 0', color: '#2563eb' }}>
-                  <Link to="/login" style={{ color: '#2563eb' }}>Login to view price</Link>
-                </h2>
-              ) : (
-                <h2 style={{ fontSize: 32, margin: '7px 0' }}>
-                  {exam.fee ? money(exam.fee) : 'FREE'}
-                </h2>
-              )}
-
-              {user && wallet && (
-                <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 8, margin: '14px 0', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#64748b' }}>Your Wallet Balance:</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <strong style={{ color: (wallet.availableBalance ?? 0) >= (exam.fee || 0) ? '#10b981' : '#ef4444' }}>
-                      {money(wallet.availableBalance)}
-                    </strong>
-                    {(wallet.availableBalance ?? 0) < (exam.fee || 0) && (
-                      <button
-                        type="button"
-                        className="btn btn-primary small"
-                        style={{ padding: '3px 8px', fontSize: 11 }}
-                        onClick={() => setShowTopUp(true)}
-                      >
-                        + Add Money
-                      </button>
-                    )}
-                  </div>
+                <div className="panel" style={{ marginTop: 19 }}>
+                  <h3>Exam Rules & Fairness Instructions</h3>
+                  {rules.map((rule) => (
+                    <p key={rule} style={{ display: 'flex', alignItems: 'start', gap: 10, fontSize: 12, color: '#657b9a' }}>
+                      <Check size={16} color="#1bc6a5" style={{ flexShrink: 0, marginTop: 2 }} />
+                      {rule}
+                    </p>
+                  ))}
                 </div>
-              )}
+              </div>
 
-              {isFeeHidden ? (
-                <Link to="/login" className="btn btn-primary" style={{ width: '100%', textAlign: 'center', display: 'flex', justifyContent: 'center' }}>
-                  Sign in to Register for Exam <ArrowRight size={16} />
-                </Link>
-              ) : (
-                <>
-                  <label style={{ display: 'flex', gap: 9, alignItems: 'start', fontSize: 12, color: '#64758e', margin: '20px 0' }}>
-                    <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
-                    I agree to the examination schedule and understand that submission is final.
-                  </label>
-                  {error && (
-                    <div className="alert error" style={{ marginBottom: 14 }}>
-                      {error}
-                      {error.includes('Insufficient') && (
-                        <div style={{ marginTop: 8 }}>
-                          <button
-                            type="button"
-                            className="btn btn-primary small"
-                            style={{ width: '100%' }}
-                            onClick={() => setShowTopUp(true)}
-                          >
-                            <Wallet size={14} /> Recharge Wallet Now via Razorpay / UPI
-                          </button>
-                        </div>
+              <aside className="panel details-side">
+                <span className="eyebrow">EXAM SCHEDULE SUMMARY</span>
+                <div className="details-meta">
+                  <CalendarDays size={18} />
+                  <span>{friendlyDate(schedule.startsAt || exam.date)}</span>
+                </div>
+                <div className="details-meta">
+                  <Clock3 size={18} />
+                  <span>Window: {formatTime(schedule.startsAt)} – {formatTime(schedule.endsAt)}</span>
+                </div>
+                <div className="details-meta">
+                  <Timer size={18} />
+                  <span>Attempt Duration: {exam.duration} minutes</span>
+                </div>
+                <div className="details-meta">
+                  <ShieldCheck size={18} />
+                  <span>{schedule.proctoringRequired ? 'Proctored (Webcam + Audio)' : 'Standard (No Proctoring)'}</span>
+                </div>
+                <div className="details-meta">
+                  <Trophy size={18} />
+                  <span>{exam.marks} maximum marks (Pass: {exam.passingMarks || 40})</span>
+                </div>
+                <div className="hr" />
+                <small className="muted">REGISTRATION FEE</small>
+                {isFeeHidden ? (
+                  <h2 style={{ fontSize: 22, margin: '7px 0', color: '#2563eb' }}>
+                    <Link to="/login" style={{ color: '#2563eb' }}>Login to view price</Link>
+                  </h2>
+                ) : (
+                  <h2 style={{ fontSize: 32, margin: '7px 0' }}>
+                    {exam.fee ? money(exam.fee) : 'FREE'}
+                  </h2>
+                )}
+
+                {user && wallet && (
+                  <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 8, margin: '14px 0', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <span style={{ color: '#64748b' }}>Your Wallet Balance:</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <strong style={{ color: (wallet.availableBalance ?? 0) >= (exam.fee || 0) ? '#10b981' : '#ef4444' }}>
+                        {money(wallet.availableBalance)}
+                      </strong>
+                      {(wallet.availableBalance ?? 0) < (exam.fee || 0) && (
+                        <button
+                          type="button"
+                          className="btn btn-primary small"
+                          style={{ padding: '3px 8px', fontSize: 11 }}
+                          onClick={() => setShowTopUp(true)}
+                        >
+                          + Add Money
+                        </button>
                       )}
                     </div>
-                  )}
-                  {confirmed ? (
-                    <>
-                      <div className="alert success">Registration confirmed successfully!</div>
-                      <button className="btn btn-primary" style={{ width: '100%' }} onClick={() => nav(`/take/${id}`)}>
-                        Go to Examination Interface <ArrowRight size={16} />
+                  </div>
+                )}
+
+                {isFeeHidden ? (
+                  <Link to="/login" className="btn btn-primary" style={{ width: '100%', textAlign: 'center', display: 'flex', justifyContent: 'center' }}>
+                    Sign in to Register for Exam <ArrowRight size={16} />
+                  </Link>
+                ) : (
+                  <>
+                    <label style={{ display: 'flex', gap: 9, alignItems: 'start', fontSize: 12, color: '#64758e', margin: '20px 0' }}>
+                      <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
+                      I agree to the examination schedule and understand that submission is final.
+                    </label>
+                    {error && (
+                      <div className="alert error" style={{ marginBottom: 14 }}>
+                        {error}
+                        {error.includes('Insufficient') && (
+                          <div style={{ marginTop: 8 }}>
+                            <button
+                              type="button"
+                              className="btn btn-primary small"
+                              style={{ width: '100%' }}
+                              onClick={() => setShowTopUp(true)}
+                            >
+                              <Wallet size={14} /> Recharge Wallet Now via Razorpay / UPI
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {confirmed ? (
+                      <>
+                        <div className="alert success">Registration confirmed successfully!</div>
+                        <button className="btn btn-primary" style={{ width: '100%' }} onClick={() => nav(`/take/${id}`)}>
+                          Go to Examination Interface <ArrowRight size={16} />
+                        </button>
+                      </>
+                    ) : !schedule.isRegistrationOpen ? (
+                      <button
+                        disabled
+                        className="btn btn-soft"
+                        style={{ width: '100%', cursor: 'not-allowed', opacity: 0.8 }}
+                      >
+                        {schedule.registrationStatus === 'Upcoming Registration'
+                          ? `Registration Opens on ${formatDate(schedule.registrationOpensAt)}`
+                          : 'Registration Closed'}
                       </button>
-                    </>
-                  ) : !schedule.isRegistrationOpen ? (
-                    <button
-                      disabled
-                      className="btn btn-soft"
-                      style={{ width: '100%', cursor: 'not-allowed', opacity: 0.8 }}
-                    >
-                      {schedule.registrationStatus === 'Upcoming Registration'
-                        ? `Registration Opens on ${formatDate(schedule.registrationOpensAt)}`
-                        : 'Registration Closed'}
-                    </button>
-                  ) : exam.fee > 0 && (wallet?.availableBalance ?? 0) < exam.fee ? (
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      style={{ width: '100%', borderColor: '#f59e0b', color: '#b45309' }}
-                      onClick={() => setShowTopUp(true)}
-                    >
-                      <Wallet size={16} /> Add {money(exam.fee - (wallet?.availableBalance ?? 0))} to Wallet to Enroll
-                    </button>
-                  ) : (
-                    <button
-                      disabled={!accepted || busy}
-                      className="btn btn-primary"
-                      style={{ width: '100%' }}
-                      onClick={enroll}
-                    >
-                      {busy ? 'Processing Wallet Payment…' : exam.fee > 0 ? `Pay ${money(exam.fee)} from Wallet & Register` : 'Register for Exam (Free)'} <ArrowRight size={16} />
-                    </button>
-                  )}
-                </>
-              )}
-              <p style={{ fontSize: 10, textAlign: 'center', color: '#9badc0', marginTop: 15 }}>
-                <ShieldCheck size={12} style={{ verticalAlign: 'middle' }} /> Instant wallet deduction & verified attempt locking
-              </p>
-            </aside>
+                    ) : exam.fee > 0 && (wallet?.availableBalance ?? 0) < exam.fee ? (
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{ width: '100%', borderColor: '#f59e0b', color: '#b45309' }}
+                        onClick={() => setShowTopUp(true)}
+                      >
+                        <Wallet size={16} /> Add {money(exam.fee - (wallet?.availableBalance ?? 0))} to Wallet to Enroll
+                      </button>
+                    ) : (
+                      <button
+                        disabled={!accepted || busy}
+                        className="btn btn-primary"
+                        style={{ width: '100%' }}
+                        onClick={enroll}
+                      >
+                        {busy ? 'Processing Wallet Payment…' : exam.fee > 0 ? `Pay ${money(exam.fee)} from Wallet & Register` : 'Register for Exam (Free)'} <ArrowRight size={16} />
+                      </button>
+                    )}
+                  </>
+                )}
+                <p style={{ fontSize: 10, textAlign: 'center', color: '#9badc0', marginTop: 15 }}>
+                  <ShieldCheck size={12} style={{ verticalAlign: 'middle' }} /> Instant wallet deduction & verified attempt locking
+                </p>
+              </aside>
+            </div>
           )}
         </div>
       </div>
