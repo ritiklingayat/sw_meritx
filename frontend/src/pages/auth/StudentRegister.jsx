@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   CheckCircle2,
@@ -12,12 +12,14 @@ import {
 } from 'lucide-react';
 import Brand from '../../components/Brand';
 import { useAuth } from '../../context/AuthContext';
+import { money } from '../../lib/api';
 import { evaluatePasswordCriteria, isValidEmail, maskEmailAddress } from '../../lib/passwordValidation';
 import './Auth.css';
 
 export default function StudentRegister() {
   const { sendStudentOtp, loading } = useAuth();
   const nav = useNavigate();
+  const location = useLocation();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -90,7 +92,13 @@ export default function StudentRegister() {
           purpose: 'registration',
           maskedEmail: res?.maskedEmail || maskEmailAddress(cleanEmail),
           cooldownSeconds: res?.cooldownSeconds || 60,
-          initialNotice: 'A 6-digit verification code has been sent to your email.'
+          initialNotice: 'A 6-digit verification code has been sent to your email.',
+          from: location.state?.from,
+          examId: location.state?.examId,
+          examTitle: location.state?.examTitle,
+          examFee: location.state?.examFee,
+          resumePayment: location.state?.resumePayment,
+          acceptedTerms: location.state?.acceptedTerms
         }
       });
     } catch (err) {
@@ -139,6 +147,17 @@ export default function StudentRegister() {
           <p className="auth-sub">
             Fill in your registration details. We will send a secure 6-digit OTP to verify your email address.
           </p>
+
+          {(location.state?.examTitle || (typeof location.state?.from === 'string' && location.state.from.startsWith('/exams/'))) && (
+            <div className="alert success" style={{ marginBottom: 16 }}>
+              <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+              <div>
+                {location.state?.examTitle
+                  ? `Create your student account to continue ${Number(location.state?.examFee || 0) > 0 ? `payment (${money(location.state.examFee)}) & ` : ''}enrollment for "${location.state.examTitle}".`
+                  : 'Create your student account to continue your examination payment and enrollment.'}
+              </div>
+            </div>
+          )}
 
           {error && (
             <div className="alert error">
@@ -312,7 +331,7 @@ export default function StudentRegister() {
 
           <p className="switch-auth">
             Already have a student account?{' '}
-            <Link to="/login">Sign In</Link>
+            <Link to="/login" state={location.state}>Sign In</Link>
           </p>
         </div>
       </div>

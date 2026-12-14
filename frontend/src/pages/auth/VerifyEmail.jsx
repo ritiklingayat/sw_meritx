@@ -70,14 +70,28 @@ export default function VerifyEmail() {
     }
   }, [email, isVerified]);
 
+  const fromPath = location.state?.from;
+  const safeRedirect =
+    typeof fromPath === 'string' &&
+    (fromPath.startsWith('/student') || fromPath.startsWith('/take/') || fromPath.startsWith('/exams/'))
+      ? fromPath
+      : '/student';
+  const redirectState = location.state?.resumePayment
+    ? {
+        resumePayment: true,
+        examId: location.state?.examId,
+        acceptedTerms: location.state?.acceptedTerms
+      }
+    : undefined;
+
   // Redirect cleanly after displaying completion success message
   useEffect(() => {
     if (!registrationComplete) return;
     const timer = setTimeout(() => {
-      nav('/student', { replace: true });
+      nav(safeRedirect, { replace: true, state: redirectState });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [registrationComplete, nav]);
+  }, [registrationComplete, nav, safeRedirect]);
 
   // Handle individual OTP box typing
   const handleOtpChange = (index, value) => {
@@ -246,7 +260,11 @@ export default function VerifyEmail() {
         target
       });
 
-      setNotice('Student account created and email verified! Redirecting to your Student Dashboard...');
+      setNotice(
+        safeRedirect.startsWith('/exams/')
+          ? 'Student account created and email verified! Redirecting you back to complete your exam enrollment...'
+          : 'Student account created and email verified! Redirecting to your Student Dashboard...'
+      );
       setRegistrationComplete(true);
     } catch (err) {
       setError(err?.message || 'Failed to complete registration. Please try again.');
@@ -441,8 +459,8 @@ export default function VerifyEmail() {
               </div>
 
               {registrationComplete ? (
-                <Link to="/student" className="auth-submit" style={{ textDecoration: 'none' }}>
-                  Open Student Dashboard <ArrowRight size={17} />
+                <Link to={safeRedirect} state={redirectState} className="auth-submit" style={{ textDecoration: 'none' }}>
+                  {safeRedirect.startsWith('/exams/') ? 'Continue to Exam Payment' : 'Open Student Dashboard'} <ArrowRight size={17} />
                 </Link>
               ) : (
                 <form onSubmit={handleCompleteRegistration} noValidate>

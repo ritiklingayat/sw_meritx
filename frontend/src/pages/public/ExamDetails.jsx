@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { CalendarDays, Clock3, Users, Trophy, Check, ArrowLeft, ArrowRight, ShieldCheck, Wallet, Timer, AlertCircle } from 'lucide-react';
 import { SiteHeader, SiteFooter, Loading } from '../../components/Layouts';
 import { api, money, friendlyDate } from '../../lib/api';
@@ -10,12 +10,14 @@ import { AddMoneyModal } from '../student/Student';
 export default function ExamDetails() {
   const { id } = useParams();
   const nav = useNavigate();
+  const location = useLocation();
   const { user, token } = useAuth();
   const [loading, setLoading] = useState(true);
   const [exam, setExam] = useState(null);
   const [wallet, setWallet] = useState(null);
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState('');
+  const [topUpNotice, setTopUpNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [receipt, setReceipt] = useState(null);
@@ -28,11 +30,18 @@ export default function ExamDetails() {
       balance: newBal
     }));
     setError('');
+    if (exam?.fee > 0 && newBal >= exam.fee) {
+      setTopUpNotice(`Wallet credited! Available balance is now ${money(newBal)}. Click below to pay & complete registration.`);
+    }
   };
 
   const loadExamData = () => {
     setLoading(true);
     setError('');
+    if (!token || user?.role !== 'student') {
+      setWallet(null);
+      setConfirmed(false);
+    }
 
     const fetchExam = api(`/exams/${id}`, { token })
       .then((data) => data.exam)
@@ -44,11 +53,22 @@ export default function ExamDetails() {
         })
       );
 
-    const fetchWallet = token
+    const fetchWallet = token && user?.role === 'student'
       ? api('/me/wallet', { token }).then((w) => setWallet(w.wallet || w)).catch(() => {})
       : Promise.resolve();
 
-    Promise.all([fetchExam, fetchWallet])
+    const fetchRegistration = token && user?.role === 'student'
+      ? api('/me/dashboard', { token })
+          .then((dash) => {
+            const regList = dash?.registeredExams || dash?.registrations || [];
+            if (regList.some((r) => (r.examId || r.id) === id)) {
+              setConfirmed(true);
+            }
+          })
+          .catch(() => {})
+      : Promise.resolve();
+
+    Promise.all([fetchExam, fetchWallet, fetchRegistration])
       .then(([foundExam]) => {
         setExam(foundExam || null);
       })
@@ -62,12 +82,60 @@ export default function ExamDetails() {
 
   useEffect(() => {
     loadExamData();
-  }, [id, token]);
+  }, [id, token, user?.role]);
 
   const schedule = getExamScheduleInfo(exam);
+  const shortfall = Math.max(0, (exam?.fee || 0) - (wallet?.availableBalance ?? 0));
+
+  const redirectToLoginForPayment = () => {
+    nav('/login', {
+      state: {
+        from: `/exams/${id}`,
+        examId: id,
+        examTitle: exam?.title,
+        examFee: exam?.fee || 0,
+        resumePayment: true,
+        acceptedTerms: accepted
+      }
+    });
+  };
+
+  const openTopUp = () => {
+    if (!user || !token) {
+      redirectToLoginForPayment();
+      return;
+    }
+    if (user.role !== 'student') {
+      setError('Please use a student account to add money and register.');
+      return;
+    }
+    setTopUpNotice('');
+    setShowTopUp(true);
+  };
+
+  useEffect(() => {
+    if (loading || !exam || !user || !token || user.role !== 'student') return;
+    if (!location.state?.resumePayment) return;
+
+    if (location.state?.acceptedTerms) {
+      setAccepted(true);
+    }
+
+    if (!confirmed && schedule.isRegistrationOpen && exam.fee > 0 && wallet) {
+      const balance = wallet.availableBalance ?? 0;
+      if (balance < exam.fee) {
+        setShowTopUp(true);
+      }
+    }
+
+    nav(location.pathname, { replace: true, state: {} });
+  }, [loading, exam, wallet, user, token, confirmed, schedule.isRegistrationOpen, location.state, location.pathname, nav]);
 
   async function enroll() {
-    if (!user) { nav('/login'); return; }
+    if (!user || !token) {
+      redirectToLoginForPayment();
+      return;
+    }
     if (user.role !== 'student') { setError('Please use a student account to register.'); return; }
     if (!schedule.isRegistrationOpen) {
       setError(
@@ -205,7 +273,13 @@ export default function ExamDetails() {
                 <small className="muted">REGISTRATION FEE</small>
                 {isFeeHidden ? (
                   <h2 style={{ fontSize: 22, margin: '7px 0', color: '#2563eb' }}>
-                    <Link to="/login" style={{ color: '#2563eb' }}>Login to view price</Link>
+                    <Link
+                      to="/login"
+                      state={{ from: `/exams/${id}`, examId: id, examTitle: exam?.title, resumePayment: true }}
+                      style={{ color: '#2563eb' }}
+                    >
+                      Login to view price
+                    </Link>
                   </h2>
                 ) : (
                   <h2 style={{ fontSize: 32, margin: '7px 0' }}>
@@ -213,7 +287,7 @@ export default function ExamDetails() {
                   </h2>
                 )}
 
-                {user && wallet && (
+                {user?.role === 'student' && wallet && (
                   <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 8, margin: '14px 0', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <span style={{ color: '#64748b' }}>Your Wallet Balance:</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -225,9 +299,9 @@ export default function ExamDetails() {
                           type="button"
                           className="btn btn-primary small"
                           style={{ padding: '3px 8px', fontSize: 11 }}
-                          onClick={() => setShowTopUp(true)}
+                          onClick={openTopUp}
                         >
-                          + Add Money
+                          + Add {money(shortfall)}
                         </button>
                       )}
                     </div>
@@ -235,7 +309,12 @@ export default function ExamDetails() {
                 )}
 
                 {isFeeHidden ? (
-                  <Link to="/login" className="btn btn-primary" style={{ width: '100%', textAlign: 'center', display: 'flex', justifyContent: 'center' }}>
+                  <Link
+                    to="/login"
+                    state={{ from: `/exams/${id}`, examId: id, examTitle: exam?.title, resumePayment: true }}
+                    className="btn btn-primary"
+                    style={{ width: '100%', textAlign: 'center', display: 'flex', justifyContent: 'center' }}
+                  >
                     Sign in to Register for Exam <ArrowRight size={16} />
                   </Link>
                 ) : (
@@ -244,6 +323,11 @@ export default function ExamDetails() {
                       <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
                       I agree to the examination schedule and understand that submission is final.
                     </label>
+                    {topUpNotice && (
+                      <div className="alert success" style={{ marginBottom: 14 }}>
+                        {topUpNotice}
+                      </div>
+                    )}
                     {error && (
                       <div className="alert error" style={{ marginBottom: 14 }}>
                         {error}
@@ -253,9 +337,9 @@ export default function ExamDetails() {
                               type="button"
                               className="btn btn-primary small"
                               style={{ width: '100%' }}
-                              onClick={() => setShowTopUp(true)}
+                              onClick={openTopUp}
                             >
-                              <Wallet size={14} /> Recharge Wallet Now via Razorpay / UPI
+                              <Wallet size={14} /> Recharge {money(shortfall > 0 ? shortfall : exam.fee)} Now via Razorpay / UPI
                             </button>
                           </div>
                         )}
@@ -278,14 +362,34 @@ export default function ExamDetails() {
                           ? `Registration Opens on ${formatDate(schedule.registrationOpensAt)}`
                           : 'Registration Closed'}
                       </button>
+                    ) : !user || !token ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ width: '100%' }}
+                        onClick={redirectToLoginForPayment}
+                      >
+                        {exam.fee > 0
+                          ? `Login to Pay ${money(exam.fee)} & Enroll`
+                          : 'Login to Register (Free)'} <ArrowRight size={16} />
+                      </button>
+                    ) : user.role !== 'student' ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="btn btn-soft"
+                        style={{ width: '100%', cursor: 'not-allowed', opacity: 0.8 }}
+                      >
+                        Student Account Required to Enroll
+                      </button>
                     ) : exam.fee > 0 && (wallet?.availableBalance ?? 0) < exam.fee ? (
                       <button
                         type="button"
                         className="btn btn-outline"
                         style={{ width: '100%', borderColor: '#f59e0b', color: '#b45309' }}
-                        onClick={() => setShowTopUp(true)}
+                        onClick={openTopUp}
                       >
-                        <Wallet size={16} /> Add {money(exam.fee - (wallet?.availableBalance ?? 0))} to Wallet to Enroll
+                        <Wallet size={16} /> Add {money(shortfall)} to Wallet to Enroll
                       </button>
                     ) : (
                       <button
@@ -313,6 +417,9 @@ export default function ExamDetails() {
           isOpen={showTopUp}
           onClose={() => setShowTopUp(false)}
           currentBalance={wallet?.availableBalance ?? 0}
+          initialAmount={shortfall > 0 ? shortfall : (exam?.fee || 500)}
+          examTitle={exam?.title}
+          examFee={exam?.fee}
           onMoneyAdded={handleMoneyAdded}
         />
       )}

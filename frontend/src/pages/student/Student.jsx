@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
   ClipboardList,
   Target,
@@ -306,18 +306,40 @@ async function initiateWalletDeposit({
 /* ==========================================================================
    Add Money Modal (Razorpay Gateway & Demo Top-Up Flow)
    ========================================================================== */
-export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 0, initialAmount = 500 }) {
+export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 0, initialAmount = 500, examTitle = "", examFee = null }) {
   const { token, user } = useAuth();
-  const [amount, setAmount] = useState(() => Math.min(1000, Math.max(1, Number(initialAmount) || 500)));
+  const normalizedInitial = Math.min(1000, Math.max(1, Math.ceil(Number(initialAmount) || 500)));
+  const [amount, setAmount] = useState(normalizedInitial);
   const [method, setMethod] = useState("UPI Demo Instant");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setAmount(normalizedInitial);
+      setError("");
+      setSuccess(null);
+    }
+  }, [isOpen, normalizedInitial]);
+
   if (!isOpen) return null;
+
+  const basePresets = [50, 100, 200, 500, 1000];
+  const amountOptions =
+    (examTitle || examFee != null || !basePresets.includes(normalizedInitial)) &&
+    normalizedInitial >= 1 &&
+    normalizedInitial <= 1000 &&
+    !basePresets.includes(normalizedInitial)
+      ? [normalizedInitial, ...basePresets]
+      : basePresets;
 
   async function handleTopUp(e) {
     if (e) e.preventDefault();
+    if (!token || !user) {
+      setError("Please sign in as a student before adding money to your wallet.");
+      return;
+    }
     const numAmount = Number(amount);
     if (!numAmount || numAmount < 1 || numAmount > 1000) {
       setError("Recharge amount must be between ₹1 and ₹1,000.");
@@ -332,7 +354,7 @@ export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 
         token,
         user,
         methodLabel: method || "Razorpay Payment Gateway",
-        description: "Student Wallet Recharge",
+        description: examTitle ? `Wallet Top-Up for ${examTitle}` : "Student Wallet Recharge",
       });
       if (result.cancelled) {
         return;
@@ -376,6 +398,18 @@ export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 
           </div>
         ) : (
           <form onSubmit={handleTopUp} style={{ padding: "20px 24px" }}>
+            {(examTitle || examFee != null) && (
+              <div style={{ marginBottom: 14, background: "#eff6ff", padding: "10px 14px", borderRadius: 10, border: "1px solid #bfdbfe", fontSize: 12, color: "#1e40af" }}>
+                <div style={{ fontWeight: 700, marginBottom: 2 }}>
+                  Exam Deposit{examTitle ? `: ${examTitle}` : ""}
+                </div>
+                <div>
+                  {examFee != null ? `Exam Fee: ${money(examFee)} · ` : ""}
+                  Exact amount needed: <strong>{money(normalizedInitial)}</strong>
+                </div>
+              </div>
+            )}
+
             <div style={{ marginBottom: 18, background: "#f8fafc", padding: "12px 16px", borderRadius: 12, border: "1px solid #e2e8f0" }}>
               <div style={{ fontSize: 12, color: "#64748b" }}>Current Available Balance</div>
               <strong style={{ fontSize: 20, color: "#0f172a" }}>{money(currentBalance)}</strong>
@@ -386,7 +420,7 @@ export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 
                 Select Top-Up Amount (₹)
               </label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-                {[50, 100, 200, 500, 1000].map((amt) => (
+                {amountOptions.map((amt) => (
                   <button
                     key={amt}
                     type="button"
@@ -394,7 +428,7 @@ export function AddMoneyModal({ isOpen, onClose, onMoneyAdded, currentBalance = 
                     onClick={() => setAmount(amt)}
                     style={{ padding: "6px 14px", fontWeight: 700 }}
                   >
-                    +{money(amt)}
+                    {(examTitle || examFee != null) && amt === normalizedInitial ? `Exact ${money(amt)}` : `+${money(amt)}`}
                   </button>
                 ))}
               </div>
@@ -853,7 +887,7 @@ export function ExamRegistrationModal({ exam, wallet, onClose, onRegistered, onA
                   className="btn btn-primary"
                   onClick={() => {
                     onClose();
-                    if (onAddMoney) onAddMoney(shortfall);
+                    if (onAddMoney) onAddMoney(shortfall, exam);
                   }}
                   style={{ fontWeight: 800 }}
                 >
@@ -1421,7 +1455,7 @@ export function BrowseExams() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [selectedExam, setSelectedExam] = useState(null);
-  const [showAddMoney, setShowAddMoney] = useState(false);
+  const [topUpState, setTopUpState] = useState({ open: false, amount: 500, exam: null, reopenOnClose: false });
 
   const loadData = () => {
     setLoading(true);
@@ -1470,7 +1504,7 @@ export function BrowseExams() {
           <div style={{ fontSize: 13, background: "#f1f5f9", padding: "6px 12px", borderRadius: 8 }}>
             Wallet: <strong style={{ color: "#10b981" }}>{money(wallet?.availableBalance ?? 0)}</strong>
           </div>
-          <button className="btn btn-soft small" onClick={() => setShowAddMoney(true)}>
+          <button className="btn btn-soft small" onClick={() => setTopUpState({ open: true, amount: 500, exam: null, reopenOnClose: false })}>
             <Plus size={14} /> Add Money
           </button>
           <Link to="/student/exams" className="btn btn-outline small">
@@ -1600,20 +1634,38 @@ export function BrowseExams() {
             loadData();
             refreshWallet();
           }}
-          onAddMoney={(needed) => {
-            setShowAddMoney(true);
+          onAddMoney={(needed, examObj) => {
+            const targetExam = examObj || selectedExam;
+            setTopUpState({
+              open: true,
+              amount: Math.max(1, Math.ceil(needed || targetExam?.fee || 500)),
+              exam: targetExam,
+              reopenOnClose: false,
+            });
           }}
         />
       )}
 
-      {showAddMoney && (
+      {topUpState.open && (
         <AddMoneyModal
-          isOpen={showAddMoney}
-          onClose={() => setShowAddMoney(false)}
+          isOpen={topUpState.open}
+          onClose={() => {
+            const examToReopen = topUpState.reopenOnClose ? topUpState.exam : null;
+            setTopUpState({ open: false, amount: 500, exam: null, reopenOnClose: false });
+            if (examToReopen) {
+              setSelectedExam(examToReopen);
+            }
+          }}
           currentBalance={wallet?.availableBalance ?? 0}
+          initialAmount={topUpState.amount}
+          examTitle={topUpState.exam?.title}
+          examFee={topUpState.exam?.fee}
           onMoneyAdded={() => {
             refreshWallet();
             loadData();
+            if (topUpState.exam) {
+              setTopUpState((prev) => ({ ...prev, reopenOnClose: true }));
+            }
           }}
         />
       )}
@@ -1879,14 +1931,51 @@ export function AddMoney() {
   const { token, user } = useAuth();
   const { wallet, refresh: refreshWallet } = useWallet();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
 
-  const [amount, setAmount] = useState(500);
+  const initialQueryAmount = Number(searchParams.get("amount") || location.state?.amount || 0);
+  const initialExamId = searchParams.get("examId") || location.state?.examId || "";
+  const [paidExams, setPaidExams] = useState([]);
+  const [selectedExamId, setSelectedExamId] = useState(initialExamId);
+  const [amount, setAmount] = useState(() =>
+    initialQueryAmount >= 1 && initialQueryAmount <= 1000 ? Math.ceil(initialQueryAmount) : 500
+  );
   const [method, setMethod] = useState("upi");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState(null);
 
-  const presets = [50, 100, 200, 500, 1000];
+  useEffect(() => {
+    Promise.all([
+      api("/exams", { token }).catch(() => ({ exams: [] })),
+      api("/me/dashboard", { token }).catch(() => ({ registeredExams: [], registrations: [] })),
+    ]).then(([examRes, dashRes]) => {
+      const regIds = new Set(
+        (dashRes?.registeredExams || dashRes?.registrations || []).map((r) => r.examId || r.id)
+      );
+      const list = (examRes?.exams || []).filter((e) => Number(e.fee || 0) > 0 && !regIds.has(e.id));
+      setPaidExams(list);
+    });
+  }, [token]);
+
+  const selectedExam = paidExams.find((e) => e.id === selectedExamId) || null;
+
+  useEffect(() => {
+    if (!selectedExam || receipt) return;
+    const balance = Number(wallet?.availableBalance ?? 0);
+    const needed = Math.max(0, Number(selectedExam.fee || 0) - balance);
+    const targetAmt = needed > 0 ? needed : Number(selectedExam.fee || 0);
+    if (targetAmt >= 1 && targetAmt <= 1000) {
+      setAmount(Math.ceil(targetAmt));
+    }
+  }, [selectedExamId, selectedExam, wallet?.availableBalance, receipt]);
+
+  const basePresets = [50, 100, 200, 500, 1000];
+  const presets =
+    selectedExam && amount >= 1 && amount <= 1000 && !basePresets.includes(amount)
+      ? [amount, ...basePresets]
+      : basePresets;
   const methodLabels = {
     upi: "Razorpay UPI",
     card: "Razorpay Card",
@@ -1909,7 +1998,7 @@ export function AddMoney() {
         token,
         user: user || wallet?.user,
         methodLabel: methodLabels[method] || "Razorpay Official Gateway",
-        description: "Wallet Balance Top-Up",
+        description: selectedExam ? `Wallet Top-Up for ${selectedExam.title}` : "Wallet Balance Top-Up",
       });
       if (result.cancelled) {
         return;
@@ -1969,25 +2058,60 @@ export function AddMoney() {
                 </strong>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 26 }}>
+            <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 26, flexWrap: "wrap" }}>
               <button
                 type="button"
                 className="btn btn-outline"
                 onClick={() => {
                   setReceipt(null);
+                  setSelectedExamId("");
                   setAmount(500);
                 }}
               >
                 Add More Funds
               </button>
-              <Link to="/student/browse" className="btn btn-primary">
-                Browse Exam Catalog <ArrowUpRight size={16} />
-              </Link>
+              {selectedExam ? (
+                <Link to={`/exams/${selectedExam.id}`} className="btn btn-primary">
+                  Enroll in {selectedExam.title} <ArrowUpRight size={16} />
+                </Link>
+              ) : (
+                <Link to="/student/browse" className="btn btn-primary">
+                  Browse Exam Catalog <ArrowUpRight size={16} />
+                </Link>
+              )}
             </div>
           </div>
         ) : (
           <form onSubmit={handleDeposit} style={{ marginTop: 20 }}>
             {error && <div className="alert error">{error}</div>}
+
+            {paidExams.length > 0 && (
+              <div className="field" style={{ marginBottom: 18 }}>
+                <label htmlFor="deposit-exam-select">Deposit for Specific Exam (Optional)</label>
+                <select
+                  id="deposit-exam-select"
+                  value={selectedExamId}
+                  onChange={(e) => setSelectedExamId(e.target.value)}
+                  style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: 13 }}
+                >
+                  <option value="">Custom Wallet Top-Up (Default ₹500)</option>
+                  {paidExams.map((ex) => {
+                    const shortfallForEx = Math.max(0, Number(ex.fee || 0) - Number(wallet?.availableBalance ?? 0));
+                    return (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.title} — Fee: {money(ex.fee)}
+                        {shortfallForEx > 0 ? ` (Need ${money(shortfallForEx)})` : " (Balance sufficient)"}
+                      </option>
+                    );
+                  })}
+                </select>
+                {selectedExam && (
+                  <small style={{ display: "block", color: "#2563eb", marginTop: 6, fontSize: 12, fontWeight: 600 }}>
+                    Exam fee: {money(selectedExam.fee)} · Pre-filled exact amount for {selectedExam.title}.
+                  </small>
+                )}
+              </div>
+            )}
 
             <div className="field">
               <label>Select or Enter Amount (INR ₹)</label>

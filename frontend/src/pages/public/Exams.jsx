@@ -116,7 +116,7 @@ export function ExamCard({ exam, action }) {
           <div className="mx-exam-price-col">
             <small>REGISTRATION</small>
             {isFeeHidden ? (
-              <Link to="/login" className="mx-exam-login-price">
+              <Link to="/login" state={{ from: `/exams/${exam.id}`, examId: exam.id, examTitle: exam.title }} className="mx-exam-login-price">
                 <Lock size={12} aria-hidden="true" /> Login to view
               </Link>
             ) : (

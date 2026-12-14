@@ -3,8 +3,21 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import Brand from '../../components/Brand';
 import { useAuth } from '../../context/AuthContext';
+import { money } from '../../lib/api';
 import { isValidEmail } from '../../lib/passwordValidation';
 import './Auth.css';
+
+function getSafeStudentRedirect(fromPath) {
+  if (
+    typeof fromPath === 'string' &&
+    (fromPath.startsWith('/student') ||
+      fromPath.startsWith('/take/') ||
+      fromPath.startsWith('/exams/'))
+  ) {
+    return fromPath;
+  }
+  return '/student';
+}
 
 export default function StudentLogin() {
   const { user, login, logout, loading } = useAuth();
@@ -17,22 +30,37 @@ export default function StudentLogin() {
   const [rememberMe, setRememberMe] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const examFlowNotice = location.state?.examTitle
+    ? `Please sign in to continue ${Number(location.state?.examFee || 0) > 0 ? `payment (${money(location.state.examFee)}) & ` : ''}enrollment for "${location.state.examTitle}".`
+    : typeof location.state?.from === 'string' && location.state.from.startsWith('/exams/')
+    ? 'Please sign in to continue your examination payment and enrollment.'
+    : '';
+
   const [notice, setNotice] = useState(
     location.state?.registered
       ? 'Registration successful! Please sign in with your student credentials.'
       : location.state?.resetSuccess
       ? 'Password reset successful! Please sign in with your new password.'
-      : ''
+      : examFlowNotice
   );
+
+  const safeRedirect = getSafeStudentRedirect(location.state?.from);
+  const redirectState = location.state?.resumePayment
+    ? {
+        resumePayment: true,
+        examId: location.state?.examId,
+        acceptedTerms: location.state?.acceptedTerms
+      }
+    : undefined;
 
   useEffect(() => {
     if (user) {
       const role = String(user.role || '').toLowerCase();
       if (role === 'student') {
-        nav('/student', { replace: true });
+        nav(safeRedirect, { replace: true, state: redirectState });
       }
     }
-  }, [user, nav]);
+  }, [user, nav, safeRedirect]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -62,12 +90,7 @@ export default function StudentLogin() {
         return;
       }
 
-      const fromPath = location.state?.from;
-      const safeRedirect =
-        typeof fromPath === 'string' && (fromPath.startsWith('/student') || fromPath.startsWith('/take/'))
-          ? fromPath
-          : '/student';
-      nav(safeRedirect, { replace: true });
+      nav(safeRedirect, { replace: true, state: redirectState });
     } catch (err) {
       setError(err?.message || 'Invalid email or password. Please try again.');
     } finally {
@@ -195,7 +218,7 @@ export default function StudentLogin() {
 
           <p className="switch-auth">
             New student on LGW MeritX?{' '}
-            <Link to="/register">Create New Account</Link>
+            <Link to="/register" state={location.state}>Create New Account</Link>
           </p>
         </div>
       </div>

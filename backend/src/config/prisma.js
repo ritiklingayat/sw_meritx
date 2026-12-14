@@ -1,3 +1,5 @@
+import dns from 'node:dns';
+import net from 'node:net';
 import { PrismaClient } from '@prisma/client';
 import { env } from './env.js';
 import { logger } from '../utils/logger.js';
@@ -83,10 +85,63 @@ export function isTransientConnectionError(error, { allowClosedRetry = true } = 
   return false;
 }
 
+export async function resolveDatabaseUrlWithDnsFallback(rawUrl, timeoutMs = 3000) {
+  const normalized = normalizeDatabaseUrl(rawUrl);
+  if (!normalized || typeof normalized !== 'string') return normalized;
+
+  try {
+    const parsed = new URL(normalized);
+    if (!parsed.protocol.startsWith('postgres')) return normalized;
+
+    const host = parsed.hostname;
+    if (!host || host === 'localhost' || net.isIP(host)) {
+      return normalized;
+    }
+
+    try {
+      await dns.promises.lookup(host);
+      return normalized;
+    } catch {
+      // System DNS (e.g. local router resolver) failed; fall back to public DNS resolvers
+    }
+
+    const resolver = new dns.Resolver();
+    resolver.setServers(['8.8.8.8', '1.1.1.1']);
+
+    const ips = await Promise.race([
+      new Promise((resolve, reject) => {
+        resolver.resolve4(host, (err, addresses) => {
+          if (err || !addresses?.length) reject(err || new Error('No A records returned'));
+          else resolve(addresses);
+        });
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Fallback DNS timeout')), timeoutMs))
+    ]);
+
+    const resolvedIp = ips[0];
+    if (host.toLowerCase().includes('neon.tech')) {
+      const existingOptions = parsed.searchParams.get('options') || '';
+      if (!existingOptions.includes('endpoint=')) {
+        const endpointId = host.split('.')[0];
+        const nextOptions = existingOptions ? `${existingOptions} endpoint=${endpointId}` : `endpoint=${endpointId}`;
+        parsed.searchParams.set('options', nextOptions);
+      }
+    }
+
+    parsed.hostname = resolvedIp;
+    logger.warn(
+      `System DNS could not resolve ${host}; using fallback DNS IP ${resolvedIp} for PostgreSQL connection.`
+    );
+    return parsed.toString();
+  } catch {
+    return normalized;
+  }
+}
+
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const prismaClientSingleton = () => {
-  const datasourceUrl = normalizeDatabaseUrl(env.DATABASE_URL);
+const prismaClientSingleton = (resolvedDatabaseUrl) => {
+  const datasourceUrl = resolvedDatabaseUrl || normalizeDatabaseUrl(env.DATABASE_URL);
   const logConfig =
     env.NODE_ENV === 'development'
       ? [
@@ -158,7 +213,8 @@ const prismaClientSingleton = () => {
 };
 
 const globalForPrisma = globalThis;
-export const prisma = globalForPrisma.prisma ?? prismaClientSingleton();
+const initialDatasourceUrl = await resolveDatabaseUrlWithDnsFallback(env.DATABASE_URL);
+export const prisma = globalForPrisma.prisma ?? prismaClientSingleton(initialDatasourceUrl);
 globalForPrisma.prisma = prisma;
 
 export async function checkDatabaseConnection(retries = 2) {
