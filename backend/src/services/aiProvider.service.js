@@ -166,7 +166,7 @@ function toUserFriendlyError(classified, config) {
         statusCode: 503,
         retryable: false,
         userMessage:
-          'Smart MeritX AI is not configured yet. Please add an AI provider API key (such as GEMINI_API_KEY or OPENAI_API_KEY) on the server.',
+          'MeritX Mentor AI is not configured yet. Please add an AI provider API key (such as GEMINI_API_KEY or OPENAI_API_KEY) on the server.',
         devMessage:
           `Missing AI API key in backend/.env. Set GEMINI_API_KEY (recommended), OPENAI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY and restart the backend.`,
         provider: config.provider,
@@ -178,7 +178,7 @@ function toUserFriendlyError(classified, config) {
         code: classified.code,
         statusCode: 503,
         retryable: false,
-        userMessage: 'Smart MeritX could not authenticate with the AI service. Please contact the administrator.',
+        userMessage: 'MeritX Mentor could not authenticate with the AI service. Please contact the administrator.',
         devMessage: `${providerLabel} rejected the configured API key (HTTP ${classified.httpStatus || 401}). Check backend/.env.`,
         provider: config.provider,
         model: config.model
@@ -189,7 +189,7 @@ function toUserFriendlyError(classified, config) {
         code: classified.code,
         statusCode: 429,
         retryable: false,
-        userMessage: 'Smart MeritX AI usage quota has been reached. Please try again later or contact the administrator.',
+        userMessage: 'MeritX Mentor AI usage quota has been reached. Please try again later or contact the administrator.',
         devMessage: `${providerLabel} reported quota exceeded for model "${config.model}".`,
         provider: config.provider,
         model: config.model
@@ -200,7 +200,7 @@ function toUserFriendlyError(classified, config) {
         code: classified.code,
         statusCode: 429,
         retryable: true,
-        userMessage: 'Smart MeritX is handling many requests right now. Please wait a few seconds and retry.',
+        userMessage: 'MeritX Mentor is handling many requests right now. Please wait a few seconds and retry.',
         devMessage: `${providerLabel} rate limit (HTTP 429) on model "${config.model}".`,
         provider: config.provider,
         model: config.model
@@ -211,7 +211,7 @@ function toUserFriendlyError(classified, config) {
         code: classified.code,
         statusCode: 503,
         retryable: false,
-        userMessage: 'The configured Smart MeritX AI model is currently unavailable. Please contact the administrator.',
+        userMessage: 'The configured MeritX Mentor AI model is currently unavailable. Please contact the administrator.',
         devMessage: classified.message,
         provider: config.provider,
         model: config.model
@@ -234,7 +234,7 @@ function toUserFriendlyError(classified, config) {
         code: classified.code,
         statusCode: 504,
         retryable: true,
-        userMessage: 'Smart MeritX took too long to respond. Please retry your question.',
+        userMessage: 'MeritX Mentor took too long to respond. Please retry your question.',
         devMessage: classified.message,
         provider: config.provider,
         model: config.model
@@ -256,7 +256,7 @@ function toUserFriendlyError(classified, config) {
         code: classified.code || 'AI_UPSTREAM_ERROR',
         statusCode: classified.statusCode || 502,
         retryable: true,
-        userMessage: 'Smart MeritX encountered an issue generating a response. Please try again.',
+        userMessage: 'MeritX Mentor encountered an issue generating a response. Please try again.',
         devMessage: classified.message,
         provider: config.provider,
         model: config.model

@@ -17,7 +17,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().default('meritx_super_secret_jwt_refresh_key_min_32_characters_long_2026'),
   JWT_EXPIRES_IN: z.string().default('8h'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
-  FRONTEND_URL: z.string().default('http://localhost:5173'),
+  FRONTEND_URL: z.string().default('http://localhost:5174'),
   RAZORPAY_KEY_ID: z.string().transform((v) => v.trim()).default('rzp_test_meritx_demo'),
   RAZORPAY_KEY_SECRET: z.string().transform((v) => v.trim()).default('rzp_secret_demo_meritx_2026'),
   RAZORPAY_WEBHOOK_SECRET: z.string().transform((v) => v.trim()).optional(),

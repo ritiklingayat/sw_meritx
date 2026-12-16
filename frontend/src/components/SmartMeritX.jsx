@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Send,
   X,
@@ -15,11 +15,23 @@ import {
   ImagePlus,
   Square,
   ExternalLink,
-  Globe
+  Globe,
+  LogIn,
+  UserPlus,
+  Lock
 } from 'lucide-react';
 import { api, apiStream } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import './SmartMeritX.css';
+
+export const GUEST_SUGGESTED_QUESTIONS = [
+  'How do I create a MeritX account?',
+  'How do I log in?',
+  'How do I reset my password?',
+  'How do I navigate the MeritX website?',
+  'What are the features of MeritX?',
+  'How do I access courses & exams after registration?'
+];
 
 export const SUGGESTED_QUESTIONS = [
   'Which data structure follows FIFO? A) Stack B) Queue C) Tree D) Graph',
@@ -27,7 +39,18 @@ export const SUGGESTED_QUESTIONS = [
   'Write a Java program to reverse a string',
   'What are the latest AI developments?',
   'How many exams are available on MeritX?',
-  'How can I register for an exam?'
+  'Generate a 3-question practice quiz on calculus'
+];
+
+const GUEST_WELCOME_MESSAGE =
+  "Hello! I'm MeritX Mentor. I can help you get started with MeritX, create your account, and guide you through the platform. Sign in to unlock your full AI learning assistant!";
+
+const AUTH_WELCOME_MESSAGE =
+  "Welcome back! I'm MeritX Mentor, your personal AI learning assistant. Ask me anything about programming, mathematics, science, competitive exams, or any other topic. I'm here to help!";
+
+const DEFAULT_GUEST_ACTIONS = [
+  { label: 'Sign In', path: '/login', variant: 'primary' },
+  { label: 'Create Account', path: '/register', variant: 'secondary' }
 ];
 
 function SmartBotIcon({ size = 28 }) {
@@ -60,10 +83,13 @@ function isSafeHref(url = '') {
 }
 
 function renderInlineFormatting(text, keyPrefix) {
-  const pattern = /(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+  const pattern = /(<br\s*\/?>|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/gi;
   const parts = String(text || '').split(pattern);
   return parts.map((part, i) => {
     if (!part) return null;
+    if (/^<br\s*\/?>$/i.test(part)) {
+      return <br key={`${keyPrefix}-br-${i}`} />;
+    }
     const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (linkMatch && isSafeHref(linkMatch[2])) {
       const href = linkMatch[2].trim();
@@ -254,14 +280,15 @@ function FormattedMessage({ content }) {
 }
 
 function formatToolLabel(toolName) {
-  if (!toolName) return 'Smart MeritX is thinking...';
+  if (!toolName) return 'MeritX Mentor is thinking...';
   if (toolName === 'webSearch') return 'Searching the web for latest information...';
   return 'Checking live MeritX platform data...';
 }
 
 export default function SmartMeritX() {
   const location = useLocation();
-  const { user, token } = useAuth();
+  const navigate = useNavigate();
+  const { user, token, clearSession } = useAuth();
 
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -270,19 +297,33 @@ export default function SmartMeritX() {
   const [input, setInput] = useState('');
   const [attachedImage, setAttachedImage] = useState(null);
   const [sending, setSending] = useState(false);
-  const [thinkingLabel, setThinkingLabel] = useState('Smart MeritX is thinking...');
+  const [thinkingLabel, setThinkingLabel] = useState('MeritX Mentor is thinking...');
   const [errorMsg, setErrorMsg] = useState('');
   const [devErrorMsg, setDevErrorMsg] = useState('');
   const [lastFailedPayload, setLastFailedPayload] = useState(null);
   const [copiedMsgId, setCopiedMsgId] = useState('');
-  const [aiStatus, setAiStatus] = useState({ configured: true, setupHint: '', provider: '', model: '' });
+  const [aiStatus, setAiStatus] = useState({
+    configured: true,
+    aiConfigured: true,
+    setupHint: '',
+    provider: '',
+    model: '',
+    mode: token && user ? 'authenticated' : 'guest',
+    authenticated: Boolean(token && user),
+    sessionExpired: false,
+    checked: false
+  });
 
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
   const abortRef = useRef(null);
-  const userKeyRef = useRef(user?.id || 'guest');
+  const userKeyRef = useRef(user?.id && token ? `${user.id}:${token.slice(-8)}` : 'guest');
+
+  const isAuthenticatedMode = Boolean(
+    user && token && (aiStatus.checked ? aiStatus.authenticated : true)
+  );
 
   const isHiddenRoute = useMemo(() => {
     const p = location.pathname || '/';
@@ -294,16 +335,46 @@ export default function SmartMeritX() {
     );
   }, [location.pathname]);
 
+  const syncBackendAuthStatus = useCallback(() => {
+    api('/ai/status', { token })
+      .then((res) => {
+        if (!res) return;
+        const backendAuthed = Boolean(res.authenticated);
+        if (token && !backendAuthed) {
+          // Backend rejected or expired token -> restore Guest Mode automatically
+          clearSession();
+        }
+        setAiStatus({
+          configured: Boolean(res.configured),
+          aiConfigured: res.aiConfigured !== undefined ? Boolean(res.aiConfigured) : Boolean(res.configured),
+          setupHint: res.setupHint || '',
+          provider: res.provider || '',
+          model: res.model || '',
+          mode: backendAuthed ? 'authenticated' : 'guest',
+          authenticated: backendAuthed,
+          sessionExpired: Boolean(res.sessionExpired),
+          checked: true
+        });
+      })
+      .catch(() => {});
+  }, [token, clearSession]);
+
   useEffect(() => {
-    const nextKey = user?.id || 'guest';
+    const nextKey = user?.id && token ? `${user.id}:${token.slice(-8)}` : 'guest';
     if (userKeyRef.current !== nextKey) {
       userKeyRef.current = nextKey;
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
       setMessages([]);
+      setAttachedImage(null);
       setErrorMsg('');
       setDevErrorMsg('');
       setLastFailedPayload(null);
     }
-  }, [user?.id]);
+    syncBackendAuthStatus();
+  }, [user?.id, token, syncBackendAuthStatus]);
 
   useEffect(() => {
     if (!isOpen || isMinimized) return;
@@ -327,19 +398,11 @@ export default function SmartMeritX() {
 
   useEffect(() => {
     if (!isOpen) return;
-    api('/ai/status', { token })
-      .then((res) => {
-        if (res) {
-          setAiStatus({
-            configured: Boolean(res.configured),
-            setupHint: res.setupHint || '',
-            provider: res.provider || '',
-            model: res.model || ''
-          });
-        }
-      })
-      .catch(() => {});
-  }, [isOpen, token]);
+    syncBackendAuthStatus();
+    const handleFocus = () => syncBackendAuthStatus();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [isOpen, syncBackendAuthStatus]);
 
   useEffect(() => {
     const handleOpenChatbot = () => {
@@ -353,11 +416,20 @@ export default function SmartMeritX() {
   if (isHiddenRoute) return null;
 
   const firstName = user?.name ? String(user.name).split(' ')[0] : '';
-  const welcomeGreeting = firstName
-    ? `Hi ${firstName}! I’m **Smart MeritX**, your AI assistant.`
-    : `Hello! I’m **Smart MeritX**, your general AI & exam assistant.`;
+  const welcomeMessage = isAuthenticatedMode
+    ? firstName
+      ? `Hi ${firstName}! ${AUTH_WELCOME_MESSAGE}`
+      : AUTH_WELCOME_MESSAGE
+    : GUEST_WELCOME_MESSAGE;
+  const activeSuggestions = isAuthenticatedMode ? SUGGESTED_QUESTIONS : GUEST_SUGGESTED_QUESTIONS;
+
+  const handleActionNavigate = (path) => {
+    setIsMinimized(true);
+    navigate(path);
+  };
 
   const handleImageSelect = (e) => {
+    if (!isAuthenticatedMode) return;
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
@@ -403,7 +475,13 @@ export default function SmartMeritX() {
   const sendMessage = async (textOverride = null, imageOverride = null, isRetry = false) => {
     const raw = textOverride !== null ? textOverride : input;
     const cleanText = String(raw || '').trim();
-    const activeImage = imageOverride !== null ? imageOverride : (textOverride === null ? attachedImage : null);
+    const activeImage = isAuthenticatedMode
+      ? imageOverride !== null
+        ? imageOverride
+        : textOverride === null
+        ? attachedImage
+        : null
+      : null;
 
     if ((!cleanText && !activeImage) || sending) return;
 
@@ -434,12 +512,13 @@ export default function SmartMeritX() {
       setInput('');
       setAttachedImage(null);
       if (inputRef.current) {
-        inputRef.current.style.height = 'auto';
+        inputRef.current.style.height = '';
+        inputRef.current.style.overflowY = 'hidden';
       }
     }
 
     setSending(true);
-    setThinkingLabel('Smart MeritX is thinking...');
+    setThinkingLabel('MeritX Mentor is thinking...');
 
     const streamMsgId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     let hasInsertedStreamBubble = false;
@@ -462,7 +541,9 @@ export default function SmartMeritX() {
         },
         onEvent: (eventName, payload) => {
           if (eventName === 'status') {
-            setThinkingLabel(payload?.stage === 'tool' ? formatToolLabel(payload.tool) : 'Smart MeritX is thinking...');
+            setThinkingLabel(
+              payload?.stage === 'tool' ? formatToolLabel(payload.tool) : 'MeritX Mentor is thinking...'
+            );
           } else if (eventName === 'delta' && payload?.text) {
             accumulatedReply += payload.text;
             if (!hasInsertedStreamBubble) {
@@ -491,7 +572,7 @@ export default function SmartMeritX() {
       });
 
       if (streamError) {
-        const err = new Error(streamError.message || 'Smart MeritX encountered an error.');
+        const err = new Error(streamError.message || 'MeritX Mentor encountered an error.');
         err.code = streamError.error;
         err.devMessage = streamError.devMessage;
         throw err;
@@ -499,10 +580,14 @@ export default function SmartMeritX() {
 
       const finalText = doneMeta?.reply || accumulatedReply;
       if (!finalText) {
-        throw new Error('Smart MeritX returned an empty response. Please retry.');
+        throw new Error('MeritX Mentor returned an empty response. Please retry.');
       }
 
-      setAiStatus((prev) => ({ ...prev, configured: true }));
+      if (doneMeta?.mode === 'ai') {
+        setAiStatus((prev) => ({ ...prev, configured: true, authenticated: true, mode: 'authenticated' }));
+      }
+
+      const actions = Array.isArray(doneMeta?.actions) ? doneMeta.actions : [];
 
       if (hasInsertedStreamBubble) {
         setMessages((prev) =>
@@ -514,6 +599,7 @@ export default function SmartMeritX() {
                   isStreaming: false,
                   provider: doneMeta?.provider,
                   model: doneMeta?.model,
+                  actions,
                   webSearchUsed: Boolean(doneMeta?.webSearchUsed),
                   sources: doneMeta?.sources || []
                 }
@@ -530,6 +616,7 @@ export default function SmartMeritX() {
             isStreaming: false,
             provider: doneMeta?.provider,
             model: doneMeta?.model,
+            actions,
             webSearchUsed: Boolean(doneMeta?.webSearchUsed),
             sources: doneMeta?.sources || [],
             timestamp: new Date().toISOString()
@@ -543,6 +630,37 @@ export default function SmartMeritX() {
             prev.map((m) => (m.id === streamMsgId ? { ...m, isStreaming: false } : m))
           );
         }
+      } else if (err.code === 'GUEST_ACCESS_RESTRICTED') {
+        if (hasInsertedStreamBubble) {
+          setMessages((prev) => prev.filter((m) => m.id !== streamMsgId));
+        }
+        if (err.data?.sessionExpired) {
+          clearSession();
+          setAiStatus((prev) => ({
+            ...prev,
+            authenticated: false,
+            mode: 'guest',
+            sessionExpired: true,
+            checked: true
+          }));
+        }
+        const restrictionReply = err.data?.reply || err.message;
+        const restrictionActions = Array.isArray(err.data?.actions) && err.data.actions.length
+          ? err.data.actions
+          : DEFAULT_GUEST_ACTIONS;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: streamMsgId,
+            role: 'assistant',
+            content: restrictionReply,
+            restricted: true,
+            sessionExpired: Boolean(err.data?.sessionExpired),
+            actions: restrictionActions,
+            isStreaming: false,
+            timestamp: new Date().toISOString()
+          }
+        ]);
       } else {
         if (hasInsertedStreamBubble) {
           setMessages((prev) => prev.filter((m) => m.id !== streamMsgId));
@@ -552,7 +670,7 @@ export default function SmartMeritX() {
         }
         setErrorMsg(
           err?.message ||
-            'Smart MeritX is temporarily unavailable. Please check your connection and try again.'
+            'MeritX Mentor is temporarily unavailable. Please check your connection and try again.'
         );
         if (err?.devMessage) {
           setDevErrorMsg(err.devMessage);
@@ -594,6 +712,26 @@ export default function SmartMeritX() {
     setIsMaximized(false);
   };
 
+  const renderActionButtons = (actions = []) => {
+    if (!Array.isArray(actions) || actions.length === 0) return null;
+    return (
+      <div className="smx-action-row">
+        {actions.map((act) => (
+          <button
+            key={`${act.path}-${act.label}`}
+            type="button"
+            className={`smx-action-btn ${act.variant === 'primary' ? 'primary' : 'secondary'}`}
+            onClick={() => handleActionNavigate(act.path)}
+          >
+            {act.path === '/login' && <LogIn size={13} aria-hidden="true" />}
+            {act.path === '/register' && <UserPlus size={13} aria-hidden="true" />}
+            <span>{act.label}</span>
+          </button>
+        ))}
+      </div>
+    );
+  };
+
   return (
     <>
       {(!isOpen || isMinimized) && (
@@ -601,12 +739,12 @@ export default function SmartMeritX() {
           type="button"
           className={`smx-launcher ${isMinimized ? 'minimized' : ''}`}
           onClick={handleOpen}
-          aria-label="Open Smart MeritX AI Assistant"
-          data-tooltip="Smart MeritX AI Assistant"
+          aria-label="Open MeritX Mentor"
+          data-tooltip="MeritX Mentor"
         >
           <span className="smx-launcher-glow" aria-hidden="true" />
           <SmartBotIcon size={29} />
-          {isMinimized && <span className="smx-launcher-pill-text">Smart MeritX</span>}
+          {isMinimized && <span className="smx-launcher-pill-text">MeritX Mentor</span>}
           <span className="smx-launcher-badge" aria-hidden="true">AI</span>
         </button>
       )}
@@ -615,7 +753,7 @@ export default function SmartMeritX() {
         <section
           className={`smx-window ${isMaximized ? 'maximized' : ''}`}
           role="dialog"
-          aria-label="Smart MeritX AI Assistant"
+          aria-label="MeritX Mentor"
         >
           <header className="smx-header">
             <div className="smx-header-brand">
@@ -624,17 +762,23 @@ export default function SmartMeritX() {
               </div>
               <div className="smx-title-group">
                 <div className="smx-title-row">
-                  <strong>Smart MeritX</strong>
+                  <strong>MeritX Mentor</strong>
                   <span className="smx-ai-tag">
-                    <Sparkles size={10} /> AI
+                    <Sparkles size={10} /> {isAuthenticatedMode ? 'AI' : 'Guest'}
                   </span>
                 </div>
                 <div className="smx-subtitle-row">
-                  <span className={`smx-status-dot ${!aiStatus.configured ? 'fallback' : ''}`} />
+                  <span
+                    className={`smx-status-dot ${
+                      isAuthenticatedMode && !aiStatus.configured ? 'fallback' : ''
+                    } ${!isAuthenticatedMode ? 'guest' : ''}`}
+                  />
                   <small>
-                    {aiStatus.configured
-                      ? 'General AI & Exam Assistant · Online'
-                      : 'AI API Key Required'}
+                    {isAuthenticatedMode
+                      ? aiStatus.configured
+                        ? 'Personal AI Learning Assistant · Online'
+                        : 'AI API Key Required'
+                      : 'Guest Mode · Account & Platform Help'}
                   </small>
                 </div>
               </div>
@@ -674,22 +818,31 @@ export default function SmartMeritX() {
                 type="button"
                 className="smx-icon-btn"
                 onClick={handleClose}
-                title="Close Smart MeritX"
-                aria-label="Close Smart MeritX"
+                title="Close MeritX Mentor"
+                aria-label="Close MeritX Mentor"
               >
                 <X size={17} />
               </button>
             </div>
           </header>
 
-          {!aiStatus.configured && (
+          {isAuthenticatedMode && !aiStatus.configured && (
             <div className="smx-config-banner" role="status">
               <AlertCircle size={15} />
               <div>
                 <strong>AI API key not configured.</strong>{' '}
                 {aiStatus.setupHint ||
-                  'Add GEMINI_API_KEY or OPENAI_API_KEY in backend/.env to enable Smart MeritX responses.'}
+                  'Add GEMINI_API_KEY or OPENAI_API_KEY in backend/.env to enable MeritX Mentor responses.'}
               </div>
+            </div>
+          )}
+
+          {!isAuthenticatedMode && (
+            <div className="smx-guest-banner" role="status">
+              <Lock size={14} aria-hidden="true" />
+              <span>
+                Guest Mode: Account & platform help active. Sign in to unlock full AI mentoring.
+              </span>
             </div>
           )}
 
@@ -700,17 +853,18 @@ export default function SmartMeritX() {
                   <SmartBotIcon size={18} />
                 </div>
                 <div className="smx-bubble assistant">
-                  <FormattedMessage
-                    content={`${welcomeGreeting}\n\nAsk me anything — general knowledge, MCQs (even from an image), Java/Python/C++/SQL coding, math, current affairs, or live MeritX exams, fees, wallet, and results.`}
-                  />
+                  <FormattedMessage content={welcomeMessage} />
+                  {!isAuthenticatedMode && renderActionButtons(DEFAULT_GUEST_ACTIONS)}
                 </div>
               </div>
 
               {messages.length === 0 && (
                 <div className="smx-suggestions-wrap">
-                  <div className="smx-suggestions-label">Try asking</div>
+                  <div className="smx-suggestions-label">
+                    {isAuthenticatedMode ? 'Try asking' : 'Guest help topics'}
+                  </div>
                   <div className="smx-suggestions-grid">
-                    {SUGGESTED_QUESTIONS.map((q) => (
+                    {activeSuggestions.map((q) => (
                       <button
                         key={q}
                         type="button"
@@ -733,11 +887,22 @@ export default function SmartMeritX() {
                     <SmartBotIcon size={18} />
                   </div>
                 )}
-                <div className={`smx-bubble ${msg.role}`}>
+                <div className={`smx-bubble ${msg.role} ${msg.restricted ? 'restricted' : ''}`}>
+                  {msg.restricted && (
+                    <div className="smx-restricted-badge">
+                      <Lock size={12} aria-hidden="true" />
+                      <span>
+                        {msg.sessionExpired
+                          ? 'Session Expired · Sign In Required'
+                          : 'Members-Only AI Feature'}
+                      </span>
+                    </div>
+                  )}
                   {msg.imageUrl && (
                     <img src={msg.imageUrl} alt="Uploaded question" className="smx-attached-preview-img" />
                   )}
                   <FormattedMessage content={msg.content} />
+                  {msg.role === 'assistant' && msg.actions?.length > 0 && renderActionButtons(msg.actions)}
 
                   {msg.role === 'assistant' && msg.webSearchUsed && msg.sources?.length > 0 && (
                     <div className="smx-sources-wrap">
@@ -824,7 +989,7 @@ export default function SmartMeritX() {
             <div ref={messagesEndRef} />
           </div>
 
-          {attachedImage && (
+          {isAuthenticatedMode && attachedImage && (
             <div className="smx-attachment-strip">
               <img src={attachedImage.dataUrl} alt={attachedImage.name} className="smx-attachment-thumb" />
               <span className="smx-attachment-name">{attachedImage.name}</span>
@@ -846,36 +1011,51 @@ export default function SmartMeritX() {
               sendMessage();
             }}
           >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              className="smx-hidden-file"
-              onChange={handleImageSelect}
-            />
-            <button
-              type="button"
-              className="smx-attach-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={sending}
-              title="Attach question image"
-              aria-label="Attach question image"
-            >
-              <ImagePlus size={18} />
-            </button>
+            {isAuthenticatedMode && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="smx-hidden-file"
+                  onChange={handleImageSelect}
+                />
+                <button
+                  type="button"
+                  className="smx-attach-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={sending}
+                  title="Attach question image"
+                  aria-label="Attach question image"
+                >
+                  <ImagePlus size={18} />
+                </button>
+              </>
+            )}
             <textarea
               ref={inputRef}
               rows={1}
               className="smx-textarea"
               value={input}
               onChange={(e) => {
-                setInput(e.target.value);
-                e.target.style.height = 'auto';
-                e.target.style.height = `${Math.min(e.target.scrollHeight, 110)}px`;
+                const val = e.target.value;
+                setInput(val);
+                if (!val) {
+                  e.target.style.height = '';
+                  e.target.style.overflowY = 'hidden';
+                } else {
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 110)}px`;
+                  e.target.style.overflowY = e.target.scrollHeight > 110 ? 'auto' : 'hidden';
+                }
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Ask anything (MCQs, code, MeritX)..."
-              aria-label="Message Smart MeritX"
+              placeholder={
+                isAuthenticatedMode
+                  ? 'Ask anything (math, code, MCQs)...'
+                  : 'Ask about login, signup, or MeritX...'
+              }
+              aria-label="Message MeritX Mentor"
               disabled={sending}
               maxLength={4000}
             />

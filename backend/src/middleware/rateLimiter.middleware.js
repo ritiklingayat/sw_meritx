@@ -33,6 +33,6 @@ export const aiRateLimiter = rateLimit({
   message: {
     success: false,
     error: 'TOO_MANY_AI_REQUESTS',
-    message: 'Too many messages sent to Smart MeritX. Please wait a moment and try again.'
+    message: 'Too many messages sent to MeritX Mentor. Please wait a moment and try again.'
   }
 });

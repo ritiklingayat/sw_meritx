@@ -77,7 +77,7 @@ const trustStripItems = [
   { icon: Layers, label: "JEE, NEET & Tech tracks" },
   { icon: LineChart, label: "Instant scorecards & rank" },
   { icon: ShieldCheck, label: "AI-proctored integrity" },
-  { icon: Sparkles, label: "Smart MeritX AI Assistant" },
+  { icon: Sparkles, label: "MeritX Mentor AI" },
 ];
 
 const cbtHighlights = [
@@ -211,7 +211,7 @@ const whyMeritxCards = [
     kicker: "GUIDANCE",
     graphic: "timeline",
     title: "24/7 AI Tutor",
-    subtitle: "Smart MeritX Assistant",
+    subtitle: "MeritX Mentor",
     desc: "Ask subject doubts, upload question images, or query live exam schedules right inside the app.",
   },
 ];
@@ -222,7 +222,7 @@ const coverageTracks = [
   { name: "NEET UG", sub: "NCERT Biology & PCB" },
   { name: "MHT-CET", sub: "State Entrance Prep" },
   { name: "Java & OOP", sub: "Tech Assessments" },
-  { name: "Smart AI", sub: "Instant Doubt Help" },
+  { name: "MeritX Mentor", sub: "AI Learning Guide" },
 ];
 
 export default function Home() {
@@ -1056,7 +1056,7 @@ export default function Home() {
                 </div>
               </article>
 
-              {/* Feature Card 3: Smart MeritX AI Assistant */}
+              {/* Feature Card 3: MeritX Mentor */}
               <article className="mx-feature-dark-card">
                 <div className="mx-feature-preview ai-card">
                   <button
@@ -1066,7 +1066,7 @@ export default function Home() {
                     }`}
                     onClick={() => setPreviewCardFlipped((prev) => !prev)}
                   >
-                    <small>SMART MERITX AI</small>
+                    <small>MERITX MENTOR AI</small>
                     <strong>
                       {previewCardFlipped
                         ? "FIFO = First-In, First-Out (Queue)"
@@ -1085,7 +1085,7 @@ export default function Home() {
                       <BrainCircuit size={16} />
                     </span>
                     <div>
-                      <h3>Smart MeritX AI Tutor</h3>
+                      <h3>MeritX Mentor</h3>
                       <small>REVISE</small>
                     </div>
                   </div>
@@ -1207,7 +1207,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 9. TRACKS STRIP + ASK SMART MERITX COUNSELLOR CARD (Screenshot 9) */}
+        {/* 9. TRACKS STRIP + ASK MERITX MENTOR COUNSELLOR CARD (Screenshot 9) */}
         <section className="mx-coverage-section">
           <div className="container">
             <div className="mx-coverage-head">
@@ -1227,16 +1227,16 @@ export default function Home() {
               ))}
             </div>
 
-            {/* Counsellor / Smart MeritX Card */}
+            {/* Counsellor / MeritX Mentor Card */}
             <div className="mx-counsellor-card">
               <div className="mx-counsellor-copy">
                 <span className="mx-eyebrow-dot">● HAPPY TO HELP!</span>
                 <h3>
                   Not sure which exam fits?{" "}
-                  <span className="mx-accent-blue">Ask Smart MeritX.</span>
+                  <span className="mx-accent-blue">Ask MeritX Mentor.</span>
                 </h3>
                 <p>
-                  Chat instantly with our built-in AI exam assistant to compare
+                  Chat instantly with our built-in AI mentor to compare
                   mock tests, solve practice MCQs, or explore registration
                   steps.
                 </p>
@@ -1246,7 +1246,7 @@ export default function Home() {
                     className="btn btn-primary"
                     onClick={openChatbot}
                   >
-                    <Sparkles size={15} aria-hidden="true" /> Open Smart MeritX
+                    <Sparkles size={15} aria-hidden="true" /> Open MeritX Mentor
                   </button>
                   <Link to="/exams" className="btn btn-outline">
                     Browse All Exams <ArrowRight size={15} />
@@ -1260,8 +1260,8 @@ export default function Home() {
                     <Sparkles size={16} />
                   </div>
                   <div>
-                    <strong>Smart MeritX Assistant</strong>
-                    <small>● Online now · AI Exam Helper</small>
+                    <strong>MeritX Mentor</strong>
+                    <small>● Online now · AI Learning Mentor</small>
                   </div>
                 </div>
                 <div className="mx-chat-bubble-in">

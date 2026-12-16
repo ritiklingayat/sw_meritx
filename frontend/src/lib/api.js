@@ -58,16 +58,22 @@ export async function api(path, { method = 'GET', body, token, headers = {} } = 
 
     // Handle 401 Unauthorized
     if (res.status === 401) {
-      if (cleanPath.includes('/auth/me')) {
+      if (cleanPath.includes('/auth/me') || cleanPath.startsWith('/ai')) {
         sessionStorage.removeItem('meritx_token');
         sessionStorage.removeItem('meritx_user');
+        sessionStorage.removeItem('meritx_refresh_token');
         localStorage.removeItem('meritx_token');
         localStorage.removeItem('meritx_user');
+        localStorage.removeItem('meritx_refresh_token');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('meritx:session-expired'));
+        }
       }
       const errData = await res.json().catch(() => ({}));
       const err = new Error(errData.message || 'Unauthenticated. Please log in.');
       err.status = 401;
       err.code = errData.error || 'UNAUTHORIZED';
+      err.data = errData;
       throw err;
     }
 
@@ -88,7 +94,7 @@ export async function api(path, { method = 'GET', body, token, headers = {} } = 
     // Never fake AI assistant answers on network failure
     if (cleanPath.startsWith('/ai')) {
       if (err.name === 'TypeError' && err.message.includes('fetch')) {
-        const netErr = new Error('Unable to reach the Smart MeritX backend server. Please check that the server is running and try again.');
+        const netErr = new Error('Unable to reach the MeritX Mentor backend server. Please check that the server is running and try again.');
         netErr.code = 'NETWORK_ERROR';
         netErr.retryable = true;
         throw netErr;
@@ -139,7 +145,7 @@ export async function apiStream(path, { method = 'POST', body, token, headers = 
     });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
-    const netErr = new Error('Unable to reach the Smart MeritX backend server. Please check your connection and retry.');
+    const netErr = new Error('Unable to reach the MeritX Mentor backend server. Please check your connection and retry.');
     netErr.code = 'NETWORK_ERROR';
     netErr.retryable = true;
     throw netErr;
@@ -152,6 +158,7 @@ export async function apiStream(path, { method = 'POST', body, token, headers = 
     err.code = errData.error;
     err.devMessage = errData.devMessage;
     err.retryable = errData.retryable ?? res.status >= 500;
+    err.data = errData;
     throw err;
   }
 

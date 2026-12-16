@@ -246,7 +246,7 @@ export function SiteFooter() {
               className="footer-ai-btn"
               onClick={() => window.dispatchEvent(new CustomEvent("meritx:open-chatbot"))}
             >
-              <Sparkles size={14} aria-hidden="true" /> Ask Smart MeritX Assistant
+              <Sparkles size={14} aria-hidden="true" /> Ask MeritX Mentor
             </button>
           </div>
 

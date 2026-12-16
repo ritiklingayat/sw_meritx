@@ -31,6 +31,38 @@ export function AuthProvider({ children }) {
   });
   const [loading, setLoading] = useState(false);
 
+  const clearSession = useCallback(() => {
+    setToken("");
+    setUser(null);
+    sessionStorage.removeItem("meritx_token");
+    sessionStorage.removeItem("meritx_user");
+    sessionStorage.removeItem("meritx_refresh_token");
+    localStorage.removeItem("meritx_token");
+    localStorage.removeItem("meritx_user");
+    localStorage.removeItem("meritx_refresh_token");
+  }, []);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      clearSession();
+    };
+    const handleStorage = (e) => {
+      if (e.key === "meritx_token" && !e.newValue) {
+        const nextToken = sessionStorage.getItem("meritx_token") || localStorage.getItem("meritx_token") || "";
+        if (!nextToken) {
+          setToken("");
+          setUser(null);
+        }
+      }
+    };
+    window.addEventListener("meritx:session-expired", handleExpired);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("meritx:session-expired", handleExpired);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [clearSession]);
+
   useEffect(() => {
     if (!token) return;
     api("/auth/me", { token })
@@ -46,18 +78,18 @@ export function AuthProvider({ children }) {
       })
       .catch((err) => {
         const msg = String(err?.message || "").toLowerCase();
-        if (msg.includes("unauthenticated") || msg.includes("expired") || msg.includes("invalid access token")) {
-          setToken("");
-          setUser(null);
-          sessionStorage.removeItem("meritx_token");
-          sessionStorage.removeItem("meritx_user");
-          localStorage.removeItem("meritx_token");
-          localStorage.removeItem("meritx_user");
+        if (
+          err?.status === 401 ||
+          msg.includes("unauthenticated") ||
+          msg.includes("expired") ||
+          msg.includes("invalid access token")
+        ) {
+          clearSession();
         } else {
           console.warn("[AuthContext] /auth/me background verification notice:", err?.message);
         }
       });
-  }, [token]);
+  }, [token, clearSession]);
 
   const login = async (identifier, password, role = null, rememberMe = false) => {
     setLoading(true);
@@ -213,14 +245,7 @@ export function AuthProvider({ children }) {
         body: { refreshToken },
       }).catch(() => {});
     }
-    setToken("");
-    setUser(null);
-    sessionStorage.removeItem("meritx_token");
-    sessionStorage.removeItem("meritx_user");
-    sessionStorage.removeItem("meritx_refresh_token");
-    localStorage.removeItem("meritx_token");
-    localStorage.removeItem("meritx_user");
-    localStorage.removeItem("meritx_refresh_token");
+    clearSession();
   };
 
   return (
@@ -228,6 +253,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         token,
+        isAuthenticated: Boolean(user && token),
         loading,
         login,
         registerUser,
@@ -237,6 +263,7 @@ export function AuthProvider({ children }) {
         completeStudentRegistration,
         resetStudentPassword,
         logout,
+        clearSession,
         switchDemoRole
       }}
     >

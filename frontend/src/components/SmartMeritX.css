@@ -1,4 +1,4 @@
-/* Smart MeritX AI Assistant - Premium MeritX Blue & White Design */
+/* MeritX Mentor AI Assistant - Premium MeritX Blue & White Design */
 
 .smx-launcher {
   position: fixed;
@@ -208,6 +208,30 @@
   box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28);
 }
 
+.smx-status-dot.guest {
+  background: #67e8f9;
+  box-shadow: 0 0 0 2px rgba(103, 232, 249, 0.28);
+}
+
+.smx-guest-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  background: #eff6ff;
+  border-bottom: 1px solid #dbeafe;
+  color: #1e40af;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+
+.smx-guest-banner svg {
+  flex-shrink: 0;
+  color: #2563eb;
+}
+
 .smx-header-actions {
   display: flex;
   align-items: center;
@@ -273,13 +297,13 @@
 }
 
 .smx-bubble {
-  max-width: 84%;
+  max-width: 86%;
   padding: 11px 14px;
   border-radius: 16px;
   font-size: 13.2px;
   line-height: 1.55;
   word-wrap: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .smx-bubble.user {
@@ -295,6 +319,68 @@
   border: 1px solid #e2e8f0;
   border-bottom-left-radius: 4px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.smx-bubble.assistant.restricted {
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 38%);
+  border: 1px solid #fcd34d;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.08);
+}
+
+.smx-restricted-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.smx-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.smx-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.smx-action-btn.primary {
+  border: 1px solid #1d4ed8;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+}
+
+.smx-action-btn.primary:hover {
+  background: #1e40af;
+  transform: translateY(-1px);
+}
+
+.smx-action-btn.secondary {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e40af;
+}
+
+.smx-action-btn.secondary:hover {
+  background: #eff6ff;
+  border-color: #2563eb;
+  transform: translateY(-1px);
 }
 
 .smx-msg-body {
@@ -471,19 +557,27 @@
 
 .smx-textarea {
   flex: 1;
-  min-height: 42px;
+  height: 40px;
+  min-height: 40px;
   max-height: 110px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: 1.5px solid #cbd5e1;
   border-radius: 12px;
   background: #f8fafc;
   color: #0f172a;
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.4;
   resize: none;
-  overflow-y: auto;
+  overflow-y: hidden;
   outline: none;
   transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.smx-textarea::placeholder {
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .smx-italic-note {
@@ -731,26 +825,65 @@
 }
 
 .smx-table-wrap {
+  width: 100%;
   overflow-x: auto;
-  margin: 4px 0;
+  margin: 6px 0;
+  border: 1px solid #dbe4f0;
+  border-radius: 10px;
+  background: #ffffff;
+  -webkit-overflow-scrolling: touch;
 }
 
 .smx-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 12.2px;
+  line-height: 1.48;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .smx-table th,
 .smx-table td {
-  border: 1px solid #cbd5e1;
-  padding: 5px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  padding: 8px 10px;
   text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+  min-width: 105px;
+}
+
+.smx-table th:last-child,
+.smx-table td:last-child {
+  border-right: 0;
+}
+
+.smx-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .smx-table th {
-  background: #f1f5f9;
+  background: #eff6ff;
+  color: #1e3a8a;
   font-weight: 700;
+  border-bottom: 1.5px solid #cbd5e1;
+  white-space: nowrap;
+}
+
+.smx-table td:first-child {
+  font-weight: 600;
+  color: #0f172a;
+  min-width: 115px;
+}
+
+.smx-table td:not(:first-child) {
+  min-width: 185px;
+}
+
+.smx-table tbody tr:nth-child(even) td {
+  background: #f8fafc;
 }
 
 .smx-sources-wrap {

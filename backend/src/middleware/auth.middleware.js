@@ -63,10 +63,18 @@ export async function authenticate(req, res, next) {
 export function optionalAuthenticate(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader && !req.query?.token) {
+    req.user = null;
+    req.authStatus = 'guest';
     return next();
   }
   return authenticate(req, res, (err) => {
-    // Non-blocking: if token fails, proceed as unauthenticated
+    if (err) {
+      req.user = null;
+      const msg = String(err?.message || '').toLowerCase();
+      req.authStatus = msg.includes('expired') ? 'expired' : 'invalid';
+      return next();
+    }
+    req.authStatus = req.user ? 'authenticated' : 'guest';
     next();
   });
 }

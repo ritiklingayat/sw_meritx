@@ -274,7 +274,7 @@ export default function Exams() {
               <div>
                 <strong>Not sure which examination fits your preparation?</strong>
                 <p>
-                  Ask Smart MeritX AI Assistant for guidance or head to your student
+                  Ask MeritX Mentor for guidance or head to your student
                   portal to track registered mocks.
                 </p>
               </div>
@@ -285,7 +285,7 @@ export default function Exams() {
                 className="btn btn-primary small"
                 onClick={() => window.dispatchEvent(new CustomEvent('meritx:open-chatbot'))}
               >
-                <Sparkles size={14} aria-hidden="true" /> Ask Smart MeritX
+                <Sparkles size={14} aria-hidden="true" /> Ask MeritX Mentor
               </button>
               <Link
                 to={user ? '/' + user.role : '/register'}

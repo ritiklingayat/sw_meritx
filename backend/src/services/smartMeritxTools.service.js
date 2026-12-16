@@ -278,7 +278,7 @@ const PLATFORM_HELP_GUIDES = {
     title: 'Contacting MeritX Support',
     steps: [
       'Log in to your Student Dashboard and open Support (/student/support) to submit a support ticket directly to the admin team.',
-      'You can also ask Smart MeritX anytime for step-by-step troubleshooting on login, registration, wallet, exam start, or proctoring issues.'
+      'You can also ask MeritX Mentor anytime for step-by-step troubleshooting on login, registration, wallet, exam start, or proctoring issues.'
     ]
   }
 };
